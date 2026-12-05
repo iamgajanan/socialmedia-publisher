@@ -87,3 +87,33 @@ test("aligns a mismatched filename extension with the detected media MIME type",
   assert.equal(alignMediaFilenameWithType("clip.mp4", "video/quicktime"), "clip.mov");
   assert.equal(alignMediaFilenameWithType("document.png", "application/pdf"), "document.pdf");
 });
+
+import {
+  fetchMediaFileFromUrl,
+  MediaUrlError,
+} from "../../lib/api/media-upload-core.ts";
+
+test("fetchMediaFileFromUrl downloads from an allow-listed host", async () => {
+  const fake = (async () =>
+    new Response(new Uint8Array([1, 2, 3]), {
+      status: 200,
+      headers: { "content-type": "image/png" },
+    })) as unknown as typeof fetch;
+  const file = await fetchMediaFileFromUrl("https://assets.omnidecoder.live/carousel/1/slide-01.png", fake);
+  assert.equal(file.name, "slide-01.png");
+  assert.equal(file.size, 3);
+});
+
+test("fetchMediaFileFromUrl rejects disallowed hosts, http and bad urls", async () => {
+  for (const url of ["https://evil.example.com/a.png", "http://assets.omnidecoder.live/a.png", "not a url"]) {
+    await assert.rejects(() => fetchMediaFileFromUrl(url), (error: unknown) => error instanceof MediaUrlError && error.status === 400);
+  }
+});
+
+test("fetchMediaFileFromUrl maps upstream failures to 502", async () => {
+  const fake = (async () => new Response("nope", { status: 404 })) as unknown as typeof fetch;
+  await assert.rejects(
+    () => fetchMediaFileFromUrl("https://assets.omnidecoder.live/missing.png", fake),
+    (error: unknown) => error instanceof MediaUrlError && error.status === 502,
+  );
+});

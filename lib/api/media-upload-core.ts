@@ -148,3 +148,83 @@ export const mediaUploadMetadataSchema = z.object({
 export function parseMediaUploadMetadata(input: unknown) {
   return mediaUploadMetadataSchema.safeParse(input);
 }
+
+
+/**
+ * Hosts the server may download media from in JSON "url" mode. Extend with the
+ * MEDIA_URL_ALLOWED_HOSTS env var (comma-separated hostnames).
+ */
+const DEFAULT_MEDIA_URL_HOSTS = ["assets.omnidecoder.live"];
+
+export class MediaUrlError extends Error {
+  readonly code: string;
+  readonly status: number;
+
+  // No constructor parameter properties: the unit tests run with Node's
+  // strip-types mode, which only supports erasable TypeScript syntax.
+  constructor(message: string, code: string, status: number) {
+    super(message);
+    this.name = "MediaUrlError";
+    this.code = code;
+    this.status = status;
+  }
+}
+
+export function getAllowedMediaUrlHosts(): string[] {
+  const extra = (process.env.MEDIA_URL_ALLOWED_HOSTS ?? "")
+    .split(",")
+    .map((host) => host.trim().toLowerCase())
+    .filter(Boolean);
+  return [...DEFAULT_MEDIA_URL_HOSTS, ...extra];
+}
+
+/**
+ * Download a media file from an allow-listed HTTPS host so callers can upload
+ * files larger than Vercel's 4.5 MB request body limit by sending only a URL.
+ */
+export async function fetchMediaFileFromUrl(
+  rawUrl: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<File> {
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    throw new MediaUrlError("Body must be JSON with a valid 'url'.", "invalid_media_url", 400);
+  }
+
+  if (url.protocol !== "https:" || url.username || url.password) {
+    throw new MediaUrlError("Media URL must be a plain https URL.", "invalid_media_url", 400);
+  }
+  if (!getAllowedMediaUrlHosts().includes(url.hostname.toLowerCase())) {
+    throw new MediaUrlError("Media URL host is not allowed.", "media_url_not_allowed", 400);
+  }
+
+  let response: Response;
+  try {
+    response = await fetchImpl(url, { redirect: "error", signal: AbortSignal.timeout(30_000) });
+  } catch {
+    throw new MediaUrlError("Could not download the media URL.", "media_download_failed", 502);
+  }
+  if (!response.ok) {
+    throw new MediaUrlError(`Media URL returned HTTP ${response.status}.`, "media_download_failed", 502);
+  }
+
+  const declaredLength = Number(response.headers.get("content-length") ?? "0");
+  if (declaredLength > API_MEDIA_MAX_BYTES) {
+    throw new MediaUrlError("The upload exceeds the 100 MB size limit.", "media_too_large", 413);
+  }
+
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.byteLength > API_MEDIA_MAX_BYTES) {
+    throw new MediaUrlError("The upload exceeds the 100 MB size limit.", "media_too_large", 413);
+  }
+
+  let name = "upload";
+  try {
+    name = decodeURIComponent(url.pathname.split("/").pop() || "upload");
+  } catch {
+    // keep the default name for malformed percent-encoding
+  }
+  return new File([bytes], name, { type: response.headers.get("content-type") ?? "" });
+}

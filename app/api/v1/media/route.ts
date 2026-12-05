@@ -6,6 +6,8 @@ import {
   detectApiMediaType,
   alignMediaFilenameWithType,
   getMediaFileFromFormData,
+  fetchMediaFileFromUrl,
+  MediaUrlError,
 } from "@/lib/api/media-upload-core";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { apiJson, getRequestId, withRequestId } from "@/lib/api/api-response";
@@ -28,10 +30,29 @@ async function POSTImpl(request: Request) {
   const contentLength = Number(request.headers.get("content-length") ?? "0");
   if (contentLength > API_MEDIA_MAX_BYTES + 1024 * 1024) return apiJson({ error: "The upload exceeds the 100 MB size limit.", code: "media_too_large" }, 413, requestId);
 
-  let formData: FormData;
-  try { formData = await request.formData(); } catch { return apiJson({ error: "Request body must be multipart/form-data.", code: "invalid_multipart_body" }, 400, requestId); }
+  let fileValue: File | null;
 
-  const fileValue = getMediaFileFromFormData(formData);
+  if ((request.headers.get("content-type") ?? "").toLowerCase().includes("application/json")) {
+    // URL mode: the server downloads the file itself, which avoids Vercel's
+    // 4.5 MB request body limit that applies to direct multipart uploads.
+    let body: unknown;
+    try { body = await request.json(); } catch { return apiJson({ error: "Request body must be valid JSON.", code: "invalid_json_body" }, 400, requestId); }
+    const url = typeof (body as { url?: unknown } | null)?.url === "string" ? (body as { url: string }).url : "";
+    try {
+      fileValue = await fetchMediaFileFromUrl(url);
+    } catch (error) {
+      if (error instanceof MediaUrlError) {
+        console.warn("api_media_url_fetch_failed", { requestId, code: error.code, message: error.message });
+        return apiJson({ error: error.message, code: error.code }, error.status, requestId);
+      }
+      throw error;
+    }
+  } else {
+    let formData: FormData;
+    try { formData = await request.formData(); } catch { return apiJson({ error: "Request body must be multipart/form-data or JSON with a 'url'.", code: "invalid_multipart_body" }, 400, requestId); }
+    fileValue = getMediaFileFromFormData(formData);
+  }
+
   if (!fileValue) return apiJson({ error: "A media file is required in the 'file' field.", code: "media_file_required" }, 400, requestId);
   if (!fileValue.size) return apiJson({ error: "The uploaded file is empty.", code: "empty_media" }, 400, requestId);
   if (fileValue.size > API_MEDIA_MAX_BYTES) return apiJson({ error: "The upload exceeds the 100 MB size limit.", code: "media_too_large" }, 413, requestId);

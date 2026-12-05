@@ -25,7 +25,12 @@ Lists connected accounts available to the authenticated workspace. Optional quer
 
 ### POST /api/v1/media
 
-Uploads one image/video using multipart/form-data. Field name: file. Maximum upload: 100 MB. Use the returned `media_path` when publishing.
+Uploads one image/video/PDF. Maximum upload: 100 MB. Use the returned `media_path` when publishing.
+
+Two modes:
+
+- **multipart/form-data**, field name `file`. Vercel rejects request bodies over 4.5 MB with a platform-level 413, so use URL mode for larger files.
+- **application/json** `{ "url": "https://assets.omnidecoder.live/..." }`. The server downloads the file itself, so there is no 4.5 MB body limit. Only https URLs on allow-listed hosts are accepted (`assets.omnidecoder.live` plus any hosts in the `MEDIA_URL_ALLOWED_HOSTS` env var, comma-separated); redirects are refused.
 
 ### POST /api/v1/publish
 
