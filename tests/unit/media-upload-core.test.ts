@@ -1,9 +1,46 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { alignMediaFilenameWithType, detectApiMediaType } from "../../lib/api/media-upload-core.ts";
+import {
+  alignMediaFilenameWithType,
+  detectApiMediaType,
+  getMediaFileFromFormData,
+} from "../../lib/api/media-upload-core.ts";
 
 const bytes = (...values: number[]) => new Uint8Array(values);
+
+test("reads the canonical multipart file field", () => {
+  const formData = new FormData();
+  const file = new File(["image"], "slide.png", { type: "image/png" });
+  formData.set("file", file);
+
+  assert.equal(getMediaFileFromFormData(formData), file);
+});
+
+test("accepts the legacy n8n multipart field name =file", () => {
+  const formData = new FormData();
+  const file = new File(["image"], "slide.png", { type: "image/png" });
+  formData.set("=file", file);
+
+  assert.equal(getMediaFileFromFormData(formData), file);
+});
+
+test("prefers the canonical file field when both multipart fields exist", () => {
+  const formData = new FormData();
+  const canonicalFile = new File(["canonical"], "canonical.png", { type: "image/png" });
+  const legacyFile = new File(["legacy"], "legacy.png", { type: "image/png" });
+  formData.set("file", canonicalFile);
+  formData.set("=file", legacyFile);
+
+  assert.equal(getMediaFileFromFormData(formData), canonicalFile);
+});
+
+test("rejects missing or non-file multipart values", () => {
+  const formData = new FormData();
+  formData.set("file", "not a file");
+
+  assert.equal(getMediaFileFromFormData(formData), null);
+});
 
 test("detects PNG bytes even when the multipart header incorrectly says JPEG", () => {
   assert.equal(
@@ -43,9 +80,7 @@ test("rejects unknown bytes instead of trusting a misleading supported MIME head
   assert.equal(detectApiMediaType(bytes(0x00, 0x01, 0x02), "unknown.bin", "image/png"), null);
 });
 
-
 test("aligns a mismatched filename extension with the detected media MIME type", () => {
-
   assert.equal(alignMediaFilenameWithType("slide-01.png", "image/jpeg"), "slide-01.jpg");
   assert.equal(alignMediaFilenameWithType("photo.jpg", "image/png"), "photo.png");
   assert.equal(alignMediaFilenameWithType("carousel-slide", "image/webp"), "carousel-slide.webp");

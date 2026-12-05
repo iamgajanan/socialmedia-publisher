@@ -26,6 +26,22 @@ export function isSupportedApiMediaType(value: string): value is ApiMediaMimeTyp
 }
 
 /**
+ * Read the file field used by the public media-upload API.
+ *
+ * The canonical multipart field is "file". Older n8n HTTP Request node
+ * configurations can accidentally send the literal field name "=file";
+ * accept that legacy alias so existing workflows continue to upload while
+ * their node configuration is corrected.
+ */
+export function getMediaFileFromFormData(formData: FormData): File | null {
+  const canonicalValue = formData.get("file");
+  if (canonicalValue instanceof File) return canonicalValue;
+
+  const legacyValue = formData.get("=file");
+  return legacyValue instanceof File ? legacyValue : null;
+}
+
+/**
  * Determine the actual MIME type from the uploaded bytes instead of trusting
  * the multipart Content-Type header. Some URL downloaders attach image/jpeg
  * to PNG bytes, which then breaks provider uploads.

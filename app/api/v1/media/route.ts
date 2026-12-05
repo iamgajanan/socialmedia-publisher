@@ -5,6 +5,7 @@ import {
   API_MEDIA_MAX_BYTES,
   detectApiMediaType,
   alignMediaFilenameWithType,
+  getMediaFileFromFormData,
 } from "@/lib/api/media-upload-core";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { apiJson, getRequestId, withRequestId } from "@/lib/api/api-response";
@@ -30,8 +31,8 @@ async function POSTImpl(request: Request) {
   let formData: FormData;
   try { formData = await request.formData(); } catch { return apiJson({ error: "Request body must be multipart/form-data.", code: "invalid_multipart_body" }, 400, requestId); }
 
-  const fileValue = formData.get("file");
-  if (!(fileValue instanceof File)) return apiJson({ error: "A media file is required in the 'file' field.", code: "media_file_required" }, 400, requestId);
+  const fileValue = getMediaFileFromFormData(formData);
+  if (!fileValue) return apiJson({ error: "A media file is required in the 'file' field.", code: "media_file_required" }, 400, requestId);
   if (!fileValue.size) return apiJson({ error: "The uploaded file is empty.", code: "empty_media" }, 400, requestId);
   if (fileValue.size > API_MEDIA_MAX_BYTES) return apiJson({ error: "The upload exceeds the 100 MB size limit.", code: "media_too_large" }, 413, requestId);
 
