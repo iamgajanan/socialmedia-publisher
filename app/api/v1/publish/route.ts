@@ -6,6 +6,7 @@ import { authenticateApiRequest } from "@/lib/api/api-auth";
 import { getApiConnectedAccounts } from "@/lib/api/connected-accounts";
 import { API_SOCIAL_PLATFORMS } from "@/lib/api/connected-accounts-core";
 import { hashRequestBody, isValidIdempotencyKey, normalizeIdempotencyKey, API_JSON_BODY_MAX_BYTES } from "@/lib/api/idempotency";
+import { selectRequestedAccounts } from "@/lib/api/account-selection";
 import { getMissingPlatforms, parsePublishRequest } from "@/lib/api/publish-request";
 import { buildIdempotencyKey } from "@/lib/publishing/idempotency";
 import { getMediaTypesForPlatform, mediaTypeFromPath, validateMediaSelection } from "@/lib/publishing/media-capabilities";
@@ -48,7 +49,7 @@ export async function POST(request: Request) {
   const parsed = parsePublishRequest(body);
   if (!parsed.ok) return apiJson({ error: parsed.message, code: "invalid_publish_request" }, 400, requestId);
 
-  const { platforms, text, media_paths: mediaPaths, scheduled_at: requestedScheduledAt } = parsed.data;
+  const { platforms, text, media_paths: mediaPaths, scheduled_at: requestedScheduledAt, account_ids: accountIds, youtube } = parsed.data;
   const unsupported = platforms.filter((platform) => !API_SOCIAL_PLATFORMS.includes(platform));
   if (unsupported.length) return apiJson({ error: `Unsupported platform: ${unsupported.join(", ")}.`, code: "unsupported_platform" }, 400, requestId);
 
@@ -95,6 +96,12 @@ export async function POST(request: Request) {
     return apiJson({ error: "None of the requested platforms are connected.", code: "account_not_connected", platforms: missingPlatforms }, 400, requestId);
   }
 
+  const selection = selectRequestedAccounts(connectedResult.accounts, accountIds);
+  if (!selection.ok) {
+    if (idempotencyKey) await admin.from("socialmedia_api_idempotency_keys").delete().eq("api_key_id", authentication.apiKeyId).eq("idempotency_key", idempotencyKey);
+    return apiJson({ error: selection.message, code: "invalid_account_selection" }, 400, requestId);
+  }
+
   const connectedPlatforms = connectedResult.accounts.map((account) => account.platform);
   if (mediaPaths.some((path) => !path.startsWith(`${authentication.profileId}/`) || path.includes(".."))) {
     if (idempotencyKey) await admin.from("socialmedia_api_idempotency_keys").delete().eq("api_key_id", authentication.apiKeyId).eq("idempotency_key", idempotencyKey);
@@ -138,7 +145,7 @@ export async function POST(request: Request) {
   }
 
   const scheduledAt = requestedScheduledAt ?? new Date().toISOString();
-  const { data: post, error: postError } = await admin.from("socialmedia_posts").insert({ profile_id: authentication.profileId, workspace_id: workspaceId, content: text, status: "scheduled", scheduled_at: scheduledAt, media_urls: mediaPaths }).select("id").single();
+  const { data: post, error: postError } = await admin.from("socialmedia_posts").insert({ profile_id: authentication.profileId, workspace_id: workspaceId, content: text, status: "scheduled", scheduled_at: scheduledAt, media_urls: mediaPaths, ...(youtube ? { publish_options: { youtube } } : {}) }).select("id").single();
   if (postError || !post) {
     console.error("api_publish_post_create_failed", { requestId, profileId: authentication.profileId, code: postError?.code, message: postError?.message });
     if (idempotencyKey) await admin.from("socialmedia_api_idempotency_keys").delete().eq("api_key_id", authentication.apiKeyId).eq("idempotency_key", idempotencyKey);
@@ -146,7 +153,7 @@ export async function POST(request: Request) {
     return apiJson({ error: "Unable to create the post.", code: "post_create_failed" }, 500, requestId);
   }
 
-  const connectedByPlatform = new Map(connectedResult.accounts.map((account) => [account.platform, account]));
+  const connectedByPlatform = new Map(selection.accounts.map((account) => [account.platform, account]));
   const destinations = platforms.map((platform) => {
     const account = connectedByPlatform.get(platform);
     if (!account) return { post_id: post.id, social_account_id: null, platform, status: "skipped", error_message: "account_not_connected", scheduled_at: null, idempotency_key: null };

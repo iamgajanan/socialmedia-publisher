@@ -1,5 +1,6 @@
 import "server-only";
 import { providerFetch } from "./http";
+import { buildYoutubeMetadata } from "../youtube-options";
 import { PublisherError, type Publisher } from "./types";
 
 export const youtubePublisher: Publisher = {
@@ -12,7 +13,7 @@ export const youtubePublisher: Publisher = {
     const media = await fetch(input.media[0].url, { cache: "no-store" });
     if (!media.ok) throw new PublisherError("The stored video could not be downloaded for YouTube.", { retryable: true, code: "media_download_failed" });
     const bytes = await media.arrayBuffer();
-    const metadata = { snippet: { title: input.account.metadata.youtube_title ? String(input.account.metadata.youtube_title) : input.content.slice(0, 100) || "Untitled video", description: input.content, categoryId: String(input.account.metadata.youtube_category_id ?? "22") }, status: { privacyStatus: String(input.account.metadata.youtube_privacy_status ?? "public"), selfDeclaredMadeForKids: false } };
+    const metadata = buildYoutubeMetadata(input.content, input.account.metadata, input.options?.youtube);
     const boundary = `social-publisher-${crypto.randomUUID()}`;
     const encoder = new TextEncoder();
     const prefix = encoder.encode(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: ${input.media[0].mimeType}\r\n\r\n`);
