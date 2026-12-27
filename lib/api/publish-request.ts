@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { youtubeOptionsSchema } from "../publishing/youtube-options.ts";
 import { API_SOCIAL_PLATFORMS, type ApiSocialPlatform } from "./connected-accounts-core.ts";
 
 export const API_PUBLISH_PLATFORMS = API_SOCIAL_PLATFORMS.filter(
@@ -12,12 +13,21 @@ export const publishRequestSchema = z.object({
   text: z.string().max(5000).default(""),
   media_paths: z.array(z.string().min(1).max(500)).max(20).default([]),
   scheduled_at: z.string().datetime({ offset: true }).optional(),
+  account_ids: z.array(z.string().uuid()).max(API_PUBLISH_PLATFORMS.length).default([]),
+  youtube: youtubeOptionsSchema.optional(),
 }).strict().superRefine((value, ctx) => {
   if (!value.text.trim() && value.media_paths.length === 0) {
     ctx.addIssue({
       code: "custom",
       path: ["text"],
       message: "Provide text or at least one media file.",
+    });
+  }
+  if (value.youtube && !value.platforms.includes("youtube")) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["youtube"],
+      message: "youtube options require the youtube platform.",
     });
   }
   if (value.scheduled_at && new Date(value.scheduled_at).getTime() <= Date.now()) {
@@ -30,6 +40,7 @@ export const publishRequestSchema = z.object({
 }).transform((value) => ({
   ...value,
   platforms: [...new Set(value.platforms)],
+  account_ids: [...new Set(value.account_ids)],
 }));
 
 export type ApiPublishRequest = z.infer<typeof publishRequestSchema>;

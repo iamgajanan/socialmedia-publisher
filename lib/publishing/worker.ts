@@ -8,7 +8,8 @@ import { resolveMedia } from "./media";
 import { prepareMediaForPlatform } from "./media-preparation";
 import { getUsableAccessToken } from "./refresh";
 import { getPublisher } from "./providers";
-import { PublisherError } from "./providers/types";
+import { PublisherError, type PublishOptions } from "./providers/types";
+import { youtubeOptionsSchema } from "./youtube-options";
 import { getPublishingPostOutcome } from "./outcome";
 import { enqueueNotification } from "@/lib/notifications";
 import { getPostTitle } from "@/lib/notifications/email";
@@ -30,6 +31,36 @@ type WorkerRow = {
   content: string;
   mediaPaths: string[];
 };
+
+// Loaded separately from the main post query so publishing for every platform
+// keeps working if the publish_options migration has not been applied yet.
+async function loadPublishOptions(
+  supabase: ReturnType<typeof createAdminClient>,
+  postId: string,
+): Promise<PublishOptions> {
+  const { data, error } = await supabase
+    .from("socialmedia_posts")
+    .select("publish_options")
+    .eq("id", postId)
+    .maybeSingle();
+
+  if (error) {
+    if (error.code === "42703") return {};
+    throw new PublisherError("Unable to load the post's publishing options.", {
+      retryable: true,
+      code: "publish_options_lookup_failed",
+    });
+  }
+
+  const youtube = (data?.publish_options as { youtube?: unknown } | null)?.youtube;
+  if (!youtube) return {};
+  const parsed = youtubeOptionsSchema.safeParse(youtube);
+  // Never fall back silently: that could publish a private video publicly.
+  if (!parsed.success) {
+    throw new PublisherError("The post's YouTube options are invalid.", { code: "invalid_youtube_options" });
+  }
+  return { youtube: parsed.data };
+}
 
 async function recoverStalePublishing(
   supabase: ReturnType<typeof createAdminClient>,
@@ -253,6 +284,9 @@ export async function runPublishingWorker(): Promise<PublishingWorkerResult> {
           content: row.content,
           media: preparedMedia,
           idempotencyKey,
+          options: row.account.platform === "youtube"
+            ? await loadPublishOptions(supabase, row.post_id)
+            : undefined,
         };
         publisher.validate(input);
         const token = await getUsableAccessToken(row.account);

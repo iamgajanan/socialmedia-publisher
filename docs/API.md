@@ -38,6 +38,26 @@ Creates an immediate publish or a future scheduled post. Immediate requests omit
 
 Rules: platforms 1–6 unique values; text max 5,000 characters; media_paths max 20; at least text or one media file; scheduled_at must be future when supplied. Media must belong to the authenticated profile and platform/media capability rules are validated.
 
+Optional `account_ids` picks specific connected accounts (ids from `GET /api/v1/accounts`, one per platform). Use it when a platform has more than one connected account. An id that is not connected for a requested platform returns 400 `invalid_account_selection`.
+
+Optional `youtube` settings, valid only when `platforms` includes `youtube`:
+
+    {
+      "platforms": ["youtube"],
+      "account_ids": ["<youtube account id>"],
+      "text": "Fallback text",
+      "media_paths": ["<media_path from /api/v1/media>"],
+      "youtube": {
+        "title": "One line, up to 100 characters",
+        "description": "Up to 5,000 characters",
+        "tags": ["shorts", "comedy"],
+        "privacy_status": "unlisted",
+        "contains_synthetic_media": true
+      }
+    }
+
+Without `youtube.title`, the title is the first non-empty line of `text`. Without `privacy_status`, the video is public. These settings need the `publish_options` column from migration `20261227100000_post_publish_options.sql`; requests that send `youtube` fail with `post_create_failed` until it is applied.
+
 ### GET /api/v1/posts
 
 Lists workspace-owned posts. Query parameters: status, platform, from, to, limit (1–50, default 20), offset (0–10000, default 0).

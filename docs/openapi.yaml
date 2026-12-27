@@ -125,6 +125,20 @@ components:
           uniqueItems: true
           items: { $ref: '#/components/schemas/PublishPlatform' }
         text: { type: string, maxLength: 5000 }
+        account_ids:
+          type: array
+          description: Optional connected-account ids, at most one per platform.
+          items: { type: string, format: uuid }
+        youtube:
+          type: object
+          description: Optional YouTube settings. Requires the youtube platform.
+          additionalProperties: false
+          properties:
+            title: { type: string, minLength: 1, maxLength: 100 }
+            description: { type: string, maxLength: 5000 }
+            tags: { type: array, maxItems: 60, items: { type: string } }
+            privacy_status: { type: string, enum: [public, unlisted, private], default: public }
+            contains_synthetic_media: { type: boolean }
         media_paths:
           type: array
           maxItems: 20
