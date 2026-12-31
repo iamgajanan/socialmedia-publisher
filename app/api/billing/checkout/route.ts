@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { PAID_PLANS_AVAILABLE } from "@/lib/billing/availability";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireWorkspaceAdmin } from "@/lib/workspace/server";
 import { createStripeCheckoutSession, createStripeCustomer, getStripePriceId } from "@/lib/stripe";
@@ -16,6 +17,7 @@ function getOrigin(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (!PAID_PLANS_AVAILABLE) return NextResponse.json({ error: "Paid plans are not available yet." }, { status: 503 });
   try {
     const context = await requireWorkspaceAdmin();
     const parsed = schema.safeParse(await request.json());

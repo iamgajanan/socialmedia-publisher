@@ -26,7 +26,7 @@ const draftSchema = z.object({
 
 export type SaveDraftState = { ok: boolean; message: string; postId?: string; kind?: "success" | "error" | "scheduled" };
 
-const POST_LIMIT_MESSAGE = "Your Free plan allows 10 posts per rolling month. The limit resets one month after the first post in your current usage period. Upgrade your plan to publish more.";
+const POST_LIMIT_MESSAGE = "Your Free plan allows 10 posts per rolling month. The limit resets one month after the first post in your current usage period. Paid plans with more posts are coming soon.";
 
 function isPostLimitError(error: { message?: string | null } | null | undefined) {
   return error?.message === "POST_LIMIT_REACHED";

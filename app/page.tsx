@@ -4,7 +4,6 @@ import {
   CalendarClock,
   Check,
   ChevronRight,
-  CreditCard,
   Layers3,
   Link2,
   Send,
@@ -27,30 +26,7 @@ const platforms = [
   ["f", "Facebook"], ["◎", "Instagram"], ["@", "Threads"], ["in", "LinkedIn"], ["𝕏", "X"], ["▶", "YouTube"], ["♪", "TikTok"],
 ];
 
-const pricing = [
-  {
-    name: "Starter",
-    price: "₹999 / $9",
-    period: "/ month",
-    description: "For individuals and small businesses.",
-    features: ["Unlimited publishing", "5 publishing users", "10 social accounts", "Scheduling & post history"],
-  },
-  {
-    name: "Pro",
-    price: "₹1,999 / $19",
-    period: "/ month",
-    description: "For growing publishing workflows.",
-    features: ["Unlimited publishing", "20 publishing users", "30 social accounts", "Scheduling & post history"],
-    featured: true,
-  },
-  {
-    name: "Premium",
-    price: "₹2,999 / $29",
-    period: "/ month",
-    description: "For larger publishing operations.",
-    features: ["Unlimited publishing", "50 publishing users", "100 social accounts", "Scheduling & post history"],
-  },
-];
+const freePlanFeatures = ["10 posts every rolling month", "1 publishing user", "10 social accounts", "Scheduling & post history"];
 
 export default function Home() {
   return (
@@ -96,7 +72,16 @@ export default function Home() {
 
       <section id="features" className="border-y bg-muted/20"><div className="mx-auto max-w-7xl px-5 py-20 lg:px-8"><div className="max-w-2xl"><p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Product</p><h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Everything important stays close.</h2><p className="mt-4 text-muted-foreground">No extra product areas were invented for this redesign. The experience simply makes the functionality already in OmniSocial easier to discover and use.</p></div><div className="mt-10 grid gap-4 md:grid-cols-2 xl:grid-cols-3">{features.map(({ icon: Icon, title, text }) => <div key={title} className="group rounded-2xl border bg-background p-6 transition hover:-translate-y-1 hover:border-primary/30 hover:shadow-lg"><div className="flex size-11 items-center justify-center rounded-xl bg-accent text-accent-foreground transition group-hover:scale-105"><Icon className="size-5" /></div><h3 className="mt-5 font-semibold">{title}</h3><p className="mt-2 text-sm leading-6 text-muted-foreground">{text}</p></div>)}</div></div></section>
 
-      <section id="pricing" className="mx-auto max-w-7xl px-5 py-20 lg:px-8"><div className="mx-auto max-w-2xl text-center"><p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Pricing</p><h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Simple plans. Unlimited publishing.</h2><p className="mt-4 text-muted-foreground">Choose by the number of publishing users and social destinations you need—not by how many posts you publish.</p></div><div className="mt-10 grid gap-5 lg:grid-cols-3">{pricing.map((plan) => <div key={plan.name} className={`relative rounded-3xl border bg-card p-7 shadow-sm transition hover:-translate-y-1 hover:shadow-xl ${plan.featured ? "border-primary/45 shadow-primary/10" : ""}`}>{plan.featured && <span className="absolute right-5 top-5 rounded-full bg-primary px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-primary-foreground">Popular</span>}<p className="text-sm font-semibold">{plan.name}</p><div className="mt-5 flex items-end gap-1"><span className="text-4xl font-semibold tracking-tight">{plan.price}</span><span className="pb-1 text-sm text-muted-foreground">{plan.period}</span></div><p className="mt-3 min-h-12 text-sm leading-6 text-muted-foreground">{plan.description}</p><div className="my-6 h-px bg-border" /><ul className="space-y-3">{plan.features.map((feature) => <li key={feature} className="flex items-center gap-2 text-sm"><Check className="size-4 text-primary" />{feature}</li>)}</ul><Button asChild variant={plan.featured ? "default" : "outline"} className="mt-7 w-full"><Link href="/auth/sign-up">Get started <ArrowRight /></Link></Button></div>)}</div><div className="mt-7 flex justify-center"><Button asChild variant="ghost"><Link href="/billing">Already have a workspace? Manage billing <CreditCard /></Link></Button></div></section>
+      <section id="pricing" className="mx-auto max-w-7xl px-5 py-20 lg:px-8">
+        <div className="mx-auto max-w-2xl text-center"><p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Pricing</p><h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Start free.</h2><p className="mt-4 text-muted-foreground">Paid plans with more posts and publishing users are coming soon.</p></div>
+        <div className="mx-auto mt-10 max-w-md rounded-3xl border border-primary/45 bg-card p-7 shadow-sm">
+          <p className="text-sm font-semibold">Free</p>
+          <div className="mt-5 flex items-end gap-1"><span className="text-4xl font-semibold tracking-tight">₹0</span><span className="pb-1 text-sm text-muted-foreground">/ month</span></div>
+          <div className="my-6 h-px bg-border" />
+          <ul className="space-y-3">{freePlanFeatures.map((feature) => <li key={feature} className="flex items-center gap-2 text-sm"><Check className="size-4 text-primary" />{feature}</li>)}</ul>
+          <Button asChild className="mt-7 w-full"><Link href="/auth/sign-up">Get started <ArrowRight /></Link></Button>
+        </div>
+      </section>
 
       <section className="border-t bg-primary/[0.06]"><div className="mx-auto flex max-w-7xl flex-col gap-6 px-5 py-16 sm:flex-row sm:items-center sm:justify-between lg:px-8"><div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Ready when you are</p><h2 className="mt-2 text-3xl font-semibold tracking-tight">Bring your publishing workflow together.</h2></div><Button asChild size="lg"><Link href="/auth/sign-up">Start for free <ArrowRight /></Link></Button></div></section>
 

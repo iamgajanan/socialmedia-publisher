@@ -149,7 +149,7 @@ export async function POST(request: Request) {
   if (postError || !post) {
     console.error("api_publish_post_create_failed", { requestId, profileId: authentication.profileId, code: postError?.code, message: postError?.message });
     if (idempotencyKey) await admin.from("socialmedia_api_idempotency_keys").delete().eq("api_key_id", authentication.apiKeyId).eq("idempotency_key", idempotencyKey);
-    if (postError?.message === "POST_LIMIT_REACHED") return apiJson({ error: "Your Free plan allows 10 posts per rolling month. The limit resets one month after the first post in your current usage period. Upgrade your plan to publish more.", code: "post_limit_reached" }, 403, requestId);
+    if (postError?.message === "POST_LIMIT_REACHED") return apiJson({ error: "Your Free plan allows 10 posts per rolling month. The limit resets one month after the first post in your current usage period. Paid plans with more posts are coming soon.", code: "post_limit_reached" }, 403, requestId);
     return apiJson({ error: "Unable to create the post.", code: "post_create_failed" }, 500, requestId);
   }
 

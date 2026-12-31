@@ -236,17 +236,16 @@ X support depends on the current X application configuration and API access leve
 
 ## 10. Plans and limits
 
-The current conceptual plans are:
+Every new workspace starts on Free:
 
 | Plan | Price |
 |---|---:|
-| Starter | $9/month |
-| Pro | $19/month |
-| Premium | $29/month |
+| Free | $0 — 10 posts per rolling month, 1 publishing user |
+| Starter, Pro, Premium | Coming soon |
 
 Plan architecture controls limits such as Publishing Users and connected social accounts.
 
-Stripe billing is currently paused pending Stripe India onboarding. Do not assume a successful Stripe subscription is required for the current development/staging workflow until billing is enabled.
+Paid plans are closed until a payment provider is live. `PAID_PLANS_AVAILABLE` in `lib/billing/availability.ts` controls this.
 
 ---
 
