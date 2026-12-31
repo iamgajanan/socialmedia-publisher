@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { formatDateTime } from "@/lib/scheduling/format-date-time";
 import { createClient } from "@/lib/supabase/server";
 import { AnalyticsSyncButton } from "@/components/analytics-sync-button";
 
@@ -16,6 +17,7 @@ export default async function AnalyticsPostsPage() {
   if (!claims?.claims?.sub) redirect("/auth/login");
 
   const profileId = String(claims.claims.sub);
+  const timezone = (await supabase.from("socialmedia_profiles").select("timezone").eq("id", profileId).maybeSingle()).data?.timezone;
   const { data: snapshots } = await supabase
     .from("socialmedia_post_analytics")
     .select("id,post_id,post_platform_id,platform,platform_post_id,impressions,reach,likes,comments,shares,saves,clicks,video_views,captured_at")
@@ -73,7 +75,7 @@ export default async function AnalyticsPostsPage() {
                         <td className="p-3">{n(row.comments)}</td>
                         <td className="p-3">{n(row.shares)}</td>
                         <td className="p-3">{n(row.clicks)}</td>
-                        <td className="p-3 text-xs text-muted-foreground">{new Date(row.captured_at).toLocaleString("en-IN")}</td>
+                        <td className="p-3 text-xs text-muted-foreground">{formatDateTime(row.captured_at, timezone)}</td>
                       </tr>
                     );
                   })}

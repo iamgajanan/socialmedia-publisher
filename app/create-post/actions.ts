@@ -2,12 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { normalizeTimeZone, zonedDateTimeToUtc } from "@/lib/scheduling/timezone";
 import { buildIdempotencyKey } from "@/lib/publishing/idempotency";
+import { isPlatformAvailable } from "@/lib/social/availability";
 import { runPublishingWorker } from "@/lib/publishing/worker";
 import { enqueueNotification } from "@/lib/notifications";
 import { getPostTitle } from "@/lib/notifications/email";
@@ -24,7 +26,7 @@ const draftSchema = z.object({
   timezone: z.string().default("Asia/Kolkata"),
 });
 
-export type SaveDraftState = { ok: boolean; message: string; postId?: string; kind?: "success" | "error" | "scheduled" };
+export type SaveDraftState = { ok: boolean; message: string; postId?: string; kind?: "success" | "error" | "scheduled" | "publishing" };
 
 const POST_LIMIT_MESSAGE = "Your Free plan allows 10 posts per rolling month. The limit resets one month after the first post in your current usage period. Paid plans with more posts are coming soon.";
 
@@ -88,7 +90,7 @@ export async function saveDraft(_previous: SaveDraftState, formData: FormData): 
   const publishingUserId = publishingUserIds[0]!;
 
   const selectedPlatforms = [...new Set((selectedAccountRows.data ?? []).map((account) => account.platform))];
-  if (selectedPlatforms.includes("x")) return { ok: false, kind: "error", message: "X publishing is temporarily disabled in Omnisocial." };
+  if (selectedPlatforms.some((platform) => !isPlatformAvailable(platform))) return { ok: false, kind: "error", message: "One or more selected platforms are not available in OmniSocial yet." };
 
   if (parsed.data.mediaPaths.some((path) => !path.startsWith(userPathPrefix) || path.includes(".."))) {
     return { ok: false, kind: "error", message: "One or more media files are not owned by your account." };
@@ -121,15 +123,15 @@ export async function saveDraft(_previous: SaveDraftState, formData: FormData): 
       .select("id,status,socialmedia_user_id")
       .eq("id", postId)
       .eq("profile_id", String(userId))
-      .eq("socialmedia_user_id", publishingUserId)
       .maybeSingle();
-    if (existingPostError || !existingPost) return { ok: false, kind: "error", message: "Post not found for this publishing user." };
+    // Older copies and API posts have no publishing user yet. They take the one chosen here.
+    const belongsToAnotherUser = Boolean(existingPost?.socialmedia_user_id && existingPost.socialmedia_user_id !== publishingUserId);
+    if (existingPostError || !existingPost || belongsToAnotherUser) return { ok: false, kind: "error", message: "Post not found for this publishing user." };
     if (existingPost.status === "published" || existingPost.status === "publishing") return { ok: false, kind: "error", message: "Published or currently publishing posts cannot be changed." };
     const { error } = await supabase.from("socialmedia_posts")
       .update({ content: parsed.data.content, status: parsed.data.mode === "schedule" ? "scheduled" : "draft", scheduled_at: scheduledAt, media_urls: parsed.data.mediaPaths, socialmedia_user_id: publishingUserId, workspace_id: workspaceId })
       .eq("id", postId)
-      .eq("profile_id", String(userId))
-      .eq("socialmedia_user_id", publishingUserId);
+      .eq("profile_id", String(userId));
     if (error) return { ok: false, kind: "error", message: "The draft could not be updated." };
     const { error: deleteError } = await supabase.from("socialmedia_post_platforms").delete().eq("post_id", postId);
     if (deleteError) return { ok: false, kind: "error", message: "The draft changed, but its destinations could not be updated." };
@@ -173,20 +175,21 @@ export async function saveDraft(_previous: SaveDraftState, formData: FormData): 
     });
   }
 
-  // Immediate Publish: invoke the existing publishing worker directly instead
-  // of waiting for the minute-based cron poll. Scheduled posts never take this
-  // path and remain cron-driven.
+  // Publish now starts right away instead of waiting for the next minute's job, but runs
+  // after the response so the screen is not blocked while videos upload. If it is cut off
+  // before a destination is claimed, the every-minute job picks that destination up.
   if (parsed.data.intent === "publish") {
-    try {
-      await runPublishingWorker();
-    } catch (error) {
-      console.error("immediate_publish_worker_failed", {
-        postId,
-        userId: String(userId),
-        message: error instanceof Error ? error.message : "Unknown error",
-      });
-      return { ok: false, kind: "error", message: "The post was created, but publishing could not be started. Please retry from Post History." };
-    }
+    after(async () => {
+      try {
+        await runPublishingWorker();
+      } catch (error) {
+        console.error("immediate_publish_worker_failed", {
+          postId,
+          userId: String(userId),
+          message: error instanceof Error ? error.message : "Unknown error",
+        });
+      }
+    });
   }
 
   revalidatePath("/create-post");
@@ -194,7 +197,7 @@ export async function saveDraft(_previous: SaveDraftState, formData: FormData): 
   revalidatePath("/post-history");
 
   if (parsed.data.intent === "publish") {
-    return { ok: true, kind: "success", message: "Your post is publishing now.", postId };
+    return { ok: true, kind: "publishing", message: "Publishing started. The result for each account will appear on this page.", postId };
   }
   return parsed.data.mode === "schedule"
     ? { ok: true, kind: "scheduled", message: `Your post is scheduled for ${new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: timezone }).format(new Date(scheduledAt!))} (${timezone}).`, postId }

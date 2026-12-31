@@ -1,13 +1,16 @@
 "use client";
 
 import { useActionState, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Check, ChevronDown, AtSign, Facebook, Instagram, Linkedin, Loader2, Send, Sparkles, Youtube } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { AlertTriangle, Check, AtSign, Facebook, Instagram, Linkedin, Loader2, Send, Youtube } from "lucide-react";
 
 import { saveDraft, type SaveDraftState } from "@/app/create-post/actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { MediaUploader, type UploadedMedia } from "@/components/create-post/media-uploader";
+import { isPlatformAvailable } from "@/lib/social/availability";
+import { formatHandle } from "@/lib/social/handle";
 import { cn } from "@/lib/utils";
 import { formatTimeZoneName } from "@/lib/scheduling/timezone";
 import { getPlatformMediaIssues, getUploadMediaCapability, mediaTypeFromPath } from "@/lib/publishing/media-capabilities";
@@ -40,13 +43,12 @@ function getPlatformMeta(platform: string): PlatformMeta {
   };
 }
 
-const PUBLISHING_DISABLED_PLATFORMS = new Set(["x"]);
 const initialState: SaveDraftState = { ok: false, message: "" };
 
 export function PostComposer({ accounts, timezone = "Asia/Kolkata", initialPost }: { accounts: Account[]; timezone?: string; initialPost?: { id: string; content: string; accountIds: string[]; mediaPaths: string[]; media?: UploadedMedia[]; mode: "draft" | "schedule"; scheduledAt: string | null } }) {
   const [content, setContent] = useState(initialPost?.content ?? "");
   const [selected, setSelected] = useState<string[]>(() => {
-    const availableAccountIds = accounts.filter((account) => !PUBLISHING_DISABLED_PLATFORMS.has(account.platform)).map((account) => account.id);
+    const availableAccountIds = accounts.filter((account) => isPlatformAvailable(account.platform)).map((account) => account.id);
     return (initialPost?.accountIds ?? availableAccountIds).filter((id) => availableAccountIds.includes(id));
   });
   const [media, setMedia] = useState<UploadedMedia[]>(initialPost?.media ?? initialPost?.mediaPaths.map((path) => ({ path, name: path.split("/").pop() ?? path, size: 0, type: "", available: true })) ?? []);
@@ -55,22 +57,27 @@ export function PostComposer({ accounts, timezone = "Asia/Kolkata", initialPost 
   const [state, formAction, pending] = useActionState(saveDraft, initialState);
   const [previewPlatform, setPreviewPlatform] = useState<string | null>(accounts[0]?.platform ?? null);
   const { toast } = useToast();
+  const router = useRouter();
 
   useEffect(() => {
     if (!state.message) return;
     const scheduled = state.ok && state.kind === "scheduled";
     toast({
-      title: state.ok ? (scheduled ? "Post scheduled" : "Success") : "Post not saved",
+      title: state.ok ? (scheduled ? "Post scheduled" : state.kind === "publishing" ? "Publishing" : "Success") : "Post not saved",
       message: state.message,
       variant: state.ok ? (scheduled ? "scheduled" : "success") : "error",
     });
+    if (state.kind === "publishing" && state.postId) {
+      router.push(`/post-history/${state.postId}`);
+      return;
+    }
     if (state.ok) {
       setContent("");
       setMedia([]);
       setScheduledAtLocal("");
       setMode("draft");
     }
-  }, [state, toast]);
+  }, [state, toast, router]);
 
   const selectedAccounts = accounts.filter((account) => selected.includes(account.id));
   const selectedPlatforms = useMemo(() => [...new Set(selectedAccounts.map((account) => account.platform))], [selectedAccounts]);
@@ -78,8 +85,8 @@ export function PostComposer({ accounts, timezone = "Asia/Kolkata", initialPost 
   const mediaTypes = useMemo(() => media.map((item) => item.type || mediaTypeFromPath(item.path)).filter(Boolean), [media]);
   const mediaIssues = useMemo(() => getPlatformMediaIssues(selectedPlatforms, mediaTypes), [selectedPlatforms, mediaTypes]);
   const previewAccount = selectedAccounts.find((account) => account.platform === previewPlatform) ?? selectedAccounts[0];
-  const selectedMeta = previewPlatform ? getPlatformMeta(previewPlatform) : null;
-  const overLimit = selectedMeta ? content.length > selectedMeta.limit : false;
+  const selectedMeta = previewAccount ? getPlatformMeta(previewAccount.platform) : null;
+  const overLimit = selectedPlatforms.some((platform) => content.length > getPlatformMeta(platform).limit);
   const canSave = content.trim().length > 0 && selected.length > 0 && !overLimit && (mode === "draft" || Boolean(scheduledAtLocal));
   const canPublish = canSave && mediaIssues.length === 0;
 
@@ -120,7 +127,7 @@ export function PostComposer({ accounts, timezone = "Asia/Kolkata", initialPost 
           <textarea spellCheck value={content} onChange={(event) => setContent(event.target.value)} placeholder="What do you want to share?" aria-label="Post content" className="min-h-[280px] w-full resize-y select-text cursor-text rounded-2xl border bg-background p-4 text-sm leading-6 outline-none ring-offset-background placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring" style={{ userSelect: "text" }} />
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
             <span>{content.length.toLocaleString()} characters</span>
-            {selectedMeta && <span className={cn(overLimit && "font-medium text-destructive")}>{content.length.toLocaleString()} / {selectedMeta.limit.toLocaleString()} for {selectedMeta.name}</span>}
+            {selectedMeta && <span className={cn(content.length > selectedMeta.limit && "font-medium text-destructive")}>{content.length.toLocaleString()} / {selectedMeta.limit.toLocaleString()} for {selectedMeta.name}</span>}
           </div>
 
           <MediaUploader uploaded={media} onUploaded={setMedia} allowedTypes={[...uploadCapability.imageTypes, ...uploadCapability.videoTypes]} maxFiles={uploadCapability.maxFiles} />
@@ -171,10 +178,6 @@ export function PostComposer({ accounts, timezone = "Asia/Kolkata", initialPost 
             )}
           </div>
 
-          <div className="mt-5 flex flex-wrap gap-2">
-            <Button type="button" variant="outline" disabled><Sparkles />AI assist</Button>
-          </div>
-
           <div className="mt-6 rounded-2xl border bg-muted/20 p-4">
             <div className="flex items-center justify-between gap-3"><div><p className="text-sm font-semibold">Destinations</p><p className="text-xs text-muted-foreground">Choose one or more connected accounts.</p></div><Badge variant="outline">{selectedPlatforms.length} platform{selectedPlatforms.length === 1 ? "" : "s"}</Badge></div>
             <div className="mt-4 grid gap-2 sm:grid-cols-2">
@@ -182,13 +185,13 @@ export function PostComposer({ accounts, timezone = "Asia/Kolkata", initialPost 
                 const platform = getPlatformMeta(account.platform);
                 const Icon = platform?.icon ?? Send;
                 const active = selected.includes(account.id);
-                const publishingDisabled = PUBLISHING_DISABLED_PLATFORMS.has(account.platform);
+                const publishingDisabled = !isPlatformAvailable(account.platform);
                 return <button key={account.id} type="button" onClick={() => toggleAccount(account.id)} disabled={publishingDisabled} aria-disabled={publishingDisabled} className={cn(
                   "flex items-center gap-3 rounded-xl border p-3 text-left transition",
                   publishingDisabled ? "cursor-not-allowed border-orange-500/70 bg-orange-500/5 opacity-90" : active ? "border-primary bg-primary/5 shadow-sm" : "bg-background hover:bg-muted/60",
                 )}>
                   <span className={cn("flex size-9 items-center justify-center rounded-lg", publishingDisabled ? "bg-orange-500/10 text-orange-600" : active ? "bg-primary text-primary-foreground" : "bg-muted")}><Icon className="size-4" /></span>
-                  <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{account.account_name}</span><span className="block truncate text-xs text-muted-foreground">{platform?.name ?? account.platform}{account.username ? ` · @${account.username}` : ""}</span></span>
+                  <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{account.account_name}</span><span className="block truncate text-xs text-muted-foreground">{platform?.name ?? account.platform}{account.username ? ` · ${formatHandle(account.username)}` : ""}</span></span>
                   {publishingDisabled ? <span className="flex shrink-0 items-center gap-1 rounded-full border border-orange-500/50 px-2 py-1 text-[11px] font-medium text-orange-600"><AlertTriangle className="size-3" />Paused</span> : <span className={cn("flex size-5 items-center justify-center rounded-full border", active && "border-primary bg-primary text-primary-foreground")}>{active && <Check className="size-3" />}</span>}
                 </button>;
               })}
@@ -196,7 +199,6 @@ export function PostComposer({ accounts, timezone = "Asia/Kolkata", initialPost 
           </div>
 
           <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-            <Button type="button" variant="outline" disabled><ChevronDown />More actions</Button>
             <Button type="submit" name="intent" value="draft" variant="outline" disabled={!canSave || pending}>{pending ? <Loader2 className="animate-spin" /> : <Check />}{pending ? "Saving…" : "Save draft"}</Button>
             {mode === "schedule" && <Button type="submit" name="intent" value="schedule" disabled={!canPublish || pending}>{pending ? <Loader2 className="animate-spin" /> : <Check />}{pending ? "Scheduling…" : "Schedule post"}</Button>}
             <Button type="submit" name="intent" value="publish" onClick={confirmPublish} disabled={!canPublish || pending}>{pending ? <Loader2 className="animate-spin" /> : <Send />}{pending ? "Publishing…" : "Publish now"}</Button>
@@ -208,14 +210,14 @@ export function PostComposer({ accounts, timezone = "Asia/Kolkata", initialPost 
         <CardHeader className="border-b bg-muted/20">
           <div className="flex items-center justify-between gap-3">
             <div><CardTitle>Preview</CardTitle><CardDescription>Text preview for the selected destination.</CardDescription></div>
-            {selectedPlatforms.length > 1 && <select aria-label="Preview platform" value={previewPlatform ?? ""} onChange={(event) => setPreviewPlatform(event.target.value)} className="rounded-lg border bg-background px-2 py-1.5 text-xs">{selectedPlatforms.map((platform) => <option key={platform} value={platform}>{getPlatformMeta(platform).name}</option>)}</select>}
+            {selectedPlatforms.length > 1 && <select aria-label="Preview platform" value={previewAccount?.platform ?? ""} onChange={(event) => setPreviewPlatform(event.target.value)} className="rounded-lg border bg-background px-2 py-1.5 text-xs">{selectedPlatforms.map((platform) => <option key={platform} value={platform}>{getPlatformMeta(platform).name}</option>)}</select>}
           </div>
         </CardHeader>
         <CardContent className="p-5">
           {previewAccount ? <div className="overflow-hidden rounded-2xl border bg-background shadow-sm">
-            <div className="flex items-center gap-3 border-b p-4"><div className="flex size-9 items-center justify-center rounded-full bg-muted text-xs font-semibold">{previewAccount.account_name.slice(0,2).toUpperCase()}</div><div className="min-w-0"><p className="truncate text-sm font-semibold">{previewAccount.account_name}</p><p className="truncate text-xs text-muted-foreground">{getPlatformMeta(previewAccount.platform).name}{previewAccount.username ? ` · @${previewAccount.username}` : ""}</p></div></div>
+            <div className="flex items-center gap-3 border-b p-4"><div className="flex size-9 items-center justify-center rounded-full bg-muted text-xs font-semibold">{previewAccount.account_name.slice(0,2).toUpperCase()}</div><div className="min-w-0"><p className="truncate text-sm font-semibold">{previewAccount.account_name}</p><p className="truncate text-xs text-muted-foreground">{getPlatformMeta(previewAccount.platform).name}{previewAccount.username ? ` · ${formatHandle(previewAccount.username)}` : ""}</p></div></div>
             <div className="min-h-44 whitespace-pre-wrap p-4 text-sm leading-6">{content || <span className="text-muted-foreground">Your post preview will appear here.</span>}</div>
-            <div className="border-t px-4 py-3 text-xs text-muted-foreground">{selectedMeta?.name ?? "Social"} preview · text only</div>
+            <div className="border-t px-4 py-3 text-xs text-muted-foreground">{selectedMeta?.name ?? "Social"} · text only{media.length ? `, ${media.length} media file${media.length === 1 ? "" : "s"} attached` : ""}</div>
           </div> : <div className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground">Select a connected account to preview the post.</div>}
 
           {limits.length > 0 && <div className="mt-4 space-y-2">{limits.map((item) => <div key={item.platform} className="flex items-center justify-between rounded-xl bg-muted/50 px-3 py-2 text-xs"><span>{item.name}</span><span className={cn(item.over && "font-semibold text-destructive")}>{content.length.toLocaleString()} / {item.limit.toLocaleString()}</span></div>)}</div>}

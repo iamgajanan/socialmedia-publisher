@@ -20,7 +20,7 @@ async function loadPost(admin: ReturnType<typeof createAdminClient>, postId: str
 async function loadResults(admin: ReturnType<typeof createAdminClient>, postId: string, profileId: string, workspaceId: string) {
   const { data: links, error: linksError } = await admin
     .from("socialmedia_post_platforms")
-    .select("id,social_account_id,platform,status,platform_post_id,error_message,scheduled_at,published_at,retry_count,next_retry_at,last_attempt_at,socialmedia_posts!inner(profile_id,workspace_id)")
+    .select("id,social_account_id,platform,account_platform,account_label,status,platform_post_id,error_message,scheduled_at,published_at,retry_count,next_retry_at,last_attempt_at,socialmedia_posts!inner(profile_id,workspace_id)")
     .eq("post_id", postId)
     .eq("socialmedia_posts.profile_id", profileId)
     .eq("socialmedia_posts.workspace_id", workspaceId)
@@ -45,9 +45,9 @@ async function loadResults(admin: ReturnType<typeof createAdminClient>, postId: 
     results: (links ?? []).filter((link) => !link.social_account_id || accountsById.has(link.social_account_id)).map((link) => {
       const account = link.social_account_id ? accountsById.get(link.social_account_id) : null;
       return {
-        platform: link.platform ?? account?.platform ?? null,
+        platform: link.platform ?? account?.platform ?? link.account_platform ?? null,
         account_id: link.social_account_id,
-        account_name: account?.account_name ?? null,
+        account_name: account?.account_name ?? link.account_label ?? null,
         username: account?.username ?? null,
         status: link.status,
         platform_post_id: link.platform_post_id,

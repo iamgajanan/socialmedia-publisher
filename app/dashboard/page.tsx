@@ -25,6 +25,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { normalizeTimeZone } from "@/lib/scheduling/timezone";
 import { createClient } from "@/lib/supabase/server";
 import { PostStatusBadge } from "@/components/post-status-badge";
 
@@ -48,7 +49,7 @@ const platformMarks: Record<string, string> = {
   tiktok: "♪",
 };
 
-function formatDate(value: string | null) {
+function formatDate(value: string | null, timeZone: string) {
   if (!value) return "No date set";
 
   return new Intl.DateTimeFormat("en-IN", {
@@ -56,6 +57,7 @@ function formatDate(value: string | null) {
     month: "short",
     hour: "numeric",
     minute: "2-digit",
+    timeZone,
   }).format(new Date(value));
 }
 
@@ -85,11 +87,12 @@ export default async function DashboardPage() {
   const profileId = String(claims.claims.sub);
   const { data: profile } = await supabase
     .from("socialmedia_profiles")
-    .select("workspace_id")
+    .select("workspace_id, timezone")
     .eq("id", profileId)
     .maybeSingle();
 
   const workspaceId = profile?.workspace_id ?? "";
+  const timeZone = normalizeTimeZone(profile?.timezone);
 
   const [
     accountsResult,
@@ -355,7 +358,7 @@ export default async function DashboardPage() {
                     <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted"><Timer className="size-4" /></div>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">{post.content?.trim() || "Untitled post"}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">{formatDate(post.scheduled_at)}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{formatDate(post.scheduled_at, timeZone)}</p>
                     </div>
                     <PostStatusBadge status="scheduled" />
                   </div>
@@ -421,7 +424,7 @@ export default async function DashboardPage() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{post.content?.trim() || "Untitled post"}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">Created {formatDate(post.created_at)}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Created {formatDate(post.created_at, timeZone)}</p>
                   </div>
                   <PostStatusBadge status={post.status} />
                 </div>

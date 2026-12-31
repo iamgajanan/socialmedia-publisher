@@ -43,18 +43,24 @@ export async function duplicatePost(_previous: PostActionState, formData: FormDa
   const parsed = postIdSchema.safeParse({ postId: formData.get("postId") });
   if (!parsed.success) return { ok: false, message: "Invalid post." };
   const { supabase, userId } = await getUser();
-  const { data: post } = await supabase.from("socialmedia_posts").select("id,content,media_urls").eq("id", parsed.data.postId).eq("profile_id", userId).maybeSingle();
+  const { data: post } = await supabase.from("socialmedia_posts").select("id,content,media_urls,workspace_id,socialmedia_user_id").eq("id", parsed.data.postId).eq("profile_id", userId).maybeSingle();
   if (!post) return { ok: false, message: "Post not found." };
-  const { data: links, error: linksError } = await supabase.from("socialmedia_post_platforms").select("social_account_id").eq("post_id", post.id);
+  const { data: links, error: linksError } = await supabase.from("socialmedia_post_platforms").select("social_account_id").eq("post_id", post.id).not("social_account_id", "is", null);
   if (linksError) return { ok: false, message: "The post destinations could not be loaded." };
-  if (!links?.length) return { ok: false, message: "This post has no destinations to duplicate." };
+  if (!links?.length) return { ok: false, message: "The accounts this post went to are no longer connected, so it cannot be duplicated." };
+  const { data: linkedAccounts, error: accountsError } = await supabase.from("socialmedia_social_accounts").select("id,socialmedia_user_id").in("id", links.map((link) => link.social_account_id)).eq("profile_id", userId);
+  if (accountsError) return { ok: false, message: "The post destinations could not be loaded." };
+  // Without a publishing user the copy could not be edited or published.
+  const linkedUsers = [...new Set((linkedAccounts ?? []).map((account) => account.socialmedia_user_id))];
+  const publishingUserId = (linkedUsers.length === 1 ? linkedUsers[0] : null) ?? post.socialmedia_user_id;
   const { data: copy, error: copyError } = await supabase.from("socialmedia_posts").insert({
-    profile_id: userId, content: post.content, media_urls: post.media_urls, status: "draft", scheduled_at: null,
+    profile_id: userId, workspace_id: post.workspace_id, socialmedia_user_id: publishingUserId, content: post.content, media_urls: post.media_urls, status: "draft", scheduled_at: null,
   }).select("id").single();
+  if (copyError?.message === "POST_LIMIT_REACHED") return { ok: false, message: "Your Free plan allows 10 posts per rolling month, so this post cannot be duplicated yet." };
   if (copyError || !copy) return { ok: false, message: "The post could not be duplicated." };
   const { error: destinationError } = await supabase.from("socialmedia_post_platforms").insert(
     links.map((link) => ({
-      post_id: copy.id, social_account_id: link.social_account_id, status: "pending",
+      post_id: copy.id, workspace_id: post.workspace_id, socialmedia_user_id: publishingUserId, social_account_id: link.social_account_id, status: "pending",
       scheduled_at: null, idempotency_key: buildIdempotencyKey(copy.id, link.social_account_id),
       retry_count: 0, next_retry_at: null, last_attempt_at: null,
     })),
@@ -74,14 +80,14 @@ export async function retryPost(_previous: PostActionState, formData: FormData):
   const { supabase, userId } = await getUser();
   const { data: post } = await supabase.from("socialmedia_posts").select("id,status").eq("id", parsed.data.postId).eq("profile_id", userId).maybeSingle();
   if (!post || post.status !== "failed") return { ok: false, message: "Only failed posts can be retried." };
-  const { data: failedLinks } = await supabase.from("socialmedia_post_platforms").select("id,status").eq("post_id", post.id).eq("status", "failed");
-  if (!failedLinks?.length) return { ok: false, message: "There are no failed destinations to retry." };
+  const { data: failedLinks } = await supabase.from("socialmedia_post_platforms").select("id,status").eq("post_id", post.id).eq("status", "failed").not("social_account_id", "is", null);
+  if (!failedLinks?.length) return { ok: false, message: "There are no failed destinations left to retry. Their accounts may have been disconnected." };
   const scheduledAt = new Date(Date.now() + 60_000).toISOString();
   const { error: postError } = await supabase.from("socialmedia_posts").update({ status: "scheduled", scheduled_at: scheduledAt }).eq("id", post.id).eq("profile_id", userId).eq("status", "failed");
   if (postError) return { ok: false, message: "The post could not be queued for retry." };
   const { error } = await supabase.from("socialmedia_post_platforms").update({
     status: "scheduled", scheduled_at: scheduledAt, error_message: null, next_retry_at: null, last_attempt_at: null,
-  }).eq("post_id", post.id).eq("status", "failed");
+  }).eq("post_id", post.id).eq("status", "failed").not("social_account_id", "is", null);
   if (error) return { ok: false, message: "The failed destinations could not be queued." };
   revalidatePath("/post-history");
   revalidatePath("/schedule");
