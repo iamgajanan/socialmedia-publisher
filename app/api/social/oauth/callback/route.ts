@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { encryptToken } from "@/lib/social/token-crypto";
 import { canCreatePageContent, discoverMetaPages } from "@/lib/social/meta-discovery";
+import { isYoutubeChannelMissing } from "@/lib/social/youtube-connect";
 import { getPkceVerifierCookieName, getProviderConfig, SOCIAL_PLATFORMS, type SocialPlatform } from "@/lib/social/oauth";
 
 function isPlatform(value: string): value is SocialPlatform { return SOCIAL_PLATFORMS.includes(value as SocialPlatform); }
@@ -137,6 +138,10 @@ export async function GET(request: Request) {
   let profilePayload: unknown = {};
   const profileResponse = await fetch(config.profileUrl, { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" });
   if (profileResponse.ok) profilePayload = await profileResponse.json();
+  if (platform === "youtube") {
+    const youtubePayload = profileResponse.ok ? profilePayload : await profileResponse.json().catch(() => null);
+    if (isYoutubeChannelMissing(profileResponse.status, youtubePayload)) return NextResponse.redirect(new URL(`/connect-accounts?error=youtube_channel&platform=${platform}&user=${workspaceUserId}`, request.url));
+  }
   const values = profileValues(platform, profilePayload); const externalId = String(values.id || tokens.open_id || "");
   if (!externalId) return NextResponse.redirect(new URL(`/connect-accounts?error=profile&platform=${platform}`, request.url));
   const admin = createAdminClient();

@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { createClient } from "@/lib/supabase/server";
+import { connectHref } from "@/lib/social/youtube-connect";
 
 type CreatePostPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -119,7 +120,7 @@ async function CreatePostContent({ searchParams }: CreatePostPageProps) {
               This publishing user has accounts that need attention before they can be used for publishing.
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-2">
-              {attention.map((account) => <Button key={account.id} asChild><a href={`/api/social/oauth/start/${account.platform}?user=${encodeURIComponent(activeUser.id)}`}>Reconnect {account.account_name}</a></Button>)}
+              {attention.map((account) => <Button key={account.id} asChild><a href={connectHref(account.platform, activeUser.id)}>Reconnect {account.account_name}</a></Button>)}
               <Button asChild variant="outline"><a href={`/connect-accounts?user=${encodeURIComponent(activeUser.id)}`}>Manage accounts</a></Button>
             </div>
           </CardContent>

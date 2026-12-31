@@ -55,3 +55,17 @@ test("homepage links to the legal pages", async () => {
   assert.match(home, /href="\/privacy"/);
   assert.match(home, /href="\/terms"/);
 });
+
+test("legal pages carry the YouTube disclosures", async () => {
+  const privacy = await (await fetch(`${base}/privacy`)).text();
+  assert.match(privacy, /YouTube API Services/);
+  assert.match(privacy, /https:\/\/www\.google\.com\/policies\/privacy/);
+  assert.match(privacy, /https:\/\/security\.google\.com\/settings\/security\/permissions/);
+  const terms = await (await fetch(`${base}/terms`)).text();
+  assert.match(terms, /https:\/\/www\.youtube\.com\/t\/terms/);
+});
+
+test("the YouTube connect guide requires signing in", async () => {
+  const page = await fetch(`${base}/connect-accounts/youtube`, { redirect: "manual" });
+  assert.ok([302, 307, 308].includes(page.status), `unexpected status ${page.status}`);
+});
