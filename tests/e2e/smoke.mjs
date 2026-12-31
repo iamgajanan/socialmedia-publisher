@@ -33,3 +33,25 @@ test("API v1 routes bypass browser-session redirects and enforce API authenticat
   assert.match(apiAccounts.headers.get("content-type") ?? "", /application\/json/);
   assert.deepEqual(await apiAccounts.json(), { error: "Bearer API key required." });
 });
+
+
+for (const [path, heading] of [["/privacy", "Privacy Policy"], ["/terms", "Terms of Service"]]) {
+  test(`${path} is readable without signing in`, async () => {
+    const page = await fetch(`${base}${path}`, { redirect: "manual" });
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), new RegExp(`<h1[^>]*>${heading}</h1>`));
+  });
+}
+
+test("public legal pages do not open other paths", async () => {
+  for (const path of ["/privacy-settings", "/terms/extra", "/settings"]) {
+    const page = await fetch(`${base}${path}`, { redirect: "manual" });
+    assert.ok([302, 307, 308].includes(page.status), `${path} returned ${page.status}`);
+  }
+});
+
+test("homepage links to the legal pages", async () => {
+  const home = await (await fetch(`${base}/`)).text();
+  assert.match(home, /href="\/privacy"/);
+  assert.match(home, /href="\/terms"/);
+});
