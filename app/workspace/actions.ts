@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export async function switchWorkspace(formData: FormData) {
@@ -24,7 +25,9 @@ export async function switchWorkspace(formData: FormData) {
 
   if (membershipError || !membership) return;
 
-  const { error } = await supabase
+  // workspace_id is server-managed. Only write it after the active membership
+  // check above has succeeded for the signed-in profile.
+  const { error } = await createAdminClient()
     .from("socialmedia_profiles")
     .update({ workspace_id: workspaceId })
     .eq("id", profileId);

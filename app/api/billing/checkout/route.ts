@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { createAdminClient } from "@/lib/supabase/admin";
 import { requireWorkspaceAdmin } from "@/lib/workspace/server";
 import { createStripeCheckoutSession, createStripeCustomer, getStripePriceId } from "@/lib/stripe";
 
@@ -24,6 +25,9 @@ export async function POST(request: Request) {
     const priceId = getStripePriceId(plan);
     const origin = getOrigin(request);
     let customerId = context.workspace.stripe_customer_id;
+    // Billing columns are server-managed: browser roles cannot update them.
+    // The workspace id comes from the verified admin membership above.
+    const admin = createAdminClient();
     const { data: user } = await context.supabase.auth.getUser();
     const email = user.user?.email?.trim();
     if (!email) return NextResponse.json({ error: "Your account email is required for billing." }, { status: 400 });
@@ -35,7 +39,7 @@ export async function POST(request: Request) {
         workspaceId: context.workspace.id,
       });
       customerId = customer.id;
-      const { error } = await context.supabase
+      const { error } = await admin
         .from("socialmedia_workspaces")
         .update({ stripe_customer_id: customerId, updated_at: new Date().toISOString() })
         .eq("id", context.workspace.id);
@@ -52,7 +56,7 @@ export async function POST(request: Request) {
     });
 
     if (!session.url) throw new Error("Stripe did not return a checkout URL.");
-    const { error: sessionError } = await context.supabase
+    const { error: sessionError } = await admin
       .from("socialmedia_workspaces")
       .update({ stripe_checkout_session_id: session.id, stripe_price_id: priceId, stripe_billing_currency: "usd", updated_at: new Date().toISOString() })
       .eq("id", context.workspace.id);
