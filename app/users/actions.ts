@@ -25,7 +25,7 @@ export async function createPublishingUser(
   if (error) {
     if (error.message.includes("USER_LIMIT_REACHED")) {
       return {
-        error: `You've reached the ${context.plan.name} plan limit of ${context.plan.max_users} publishing users. Upgrade your plan to add another user.`,
+        error: `You've reached the ${context.plan.name} plan limit of ${context.plan.max_users} publishing user${context.plan.max_users === 1 ? "" : "s"}. Plans with more users are coming soon.`,
         limitReached: context.plan.max_users,
         planName: context.plan.name,
       };

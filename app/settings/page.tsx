@@ -53,8 +53,8 @@ export default async function SettingsPage() {
           </Card>
 
           <Card className="overflow-hidden border-primary/20 bg-primary/[0.03] shadow-sm">
-            <CardHeader><CardTitle className="flex items-center gap-2"><CreditCard className="size-5" />Billing</CardTitle><CardDescription>Choose your plan, update your subscription, and manage invoices securely through Stripe.</CardDescription></CardHeader>
-            <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-medium">Plans & subscription</p><p className="mt-1 text-sm text-muted-foreground">Publishing is unlimited on every paid plan.</p></div><Button asChild variant="outline"><Link href="/billing">Open billing <ArrowUpRight /></Link></Button></CardContent>
+            <CardHeader><CardTitle className="flex items-center gap-2"><CreditCard className="size-5" />Billing</CardTitle><CardDescription>See your current plan and its limits.</CardDescription></CardHeader>
+            <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-medium">Your plan</p><p className="mt-1 text-sm text-muted-foreground">Paid plans are coming soon.</p></div><Button asChild variant="outline"><Link href="/billing">Open billing <ArrowUpRight /></Link></Button></CardContent>
           </Card>
 
           <Card className="shadow-sm">
