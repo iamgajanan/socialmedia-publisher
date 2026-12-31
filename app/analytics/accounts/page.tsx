@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { formatDateTime } from "@/lib/scheduling/format-date-time";
 import { createClient } from "@/lib/supabase/server";
 import { AnalyticsSyncButton } from "@/components/analytics-sync-button";
 
@@ -16,6 +17,7 @@ export default async function AnalyticsAccountsPage() {
   if (!claims?.claims?.sub) redirect("/auth/login");
 
   const profileId = String(claims.claims.sub);
+  const timezone = (await supabase.from("socialmedia_profiles").select("timezone").eq("id", profileId).maybeSingle()).data?.timezone;
   const { data: connectedAccounts } = await supabase
     .from("socialmedia_social_accounts")
     .select("id,platform,account_name,username,status,avatar_url,provider_account_url,external_account_id")
@@ -94,7 +96,7 @@ export default async function AnalyticsAccountsPage() {
                       </div>
                     </div>
                     <p className="mt-4 text-xs text-muted-foreground">
-                      Latest snapshot · {new Date(row.captured_at).toLocaleString("en-IN")}
+                      Latest snapshot · {formatDateTime(row.captured_at, timezone)}
                     </p>
                   </>
                 ) : (

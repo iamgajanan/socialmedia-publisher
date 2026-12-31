@@ -9,14 +9,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 
-const platforms = ["instagram", "linkedin", "x", "facebook", "threads", "tiktok", "youtube"] as const;
+const platforms = ["instagram", "linkedin", "facebook", "threads", "youtube"] as const;
 type Variant = { id?: string; platform: string; variation: number; title: string | null; caption: string; hashtags: string[]; cta: string | null; media_recommendations: string[]; validation: { character_count: number; character_limit: number; within_limit: boolean; warnings: string[] }; approval_status?: string };
 
 export function AiContentStudio() {
   const [masterContent, setMasterContent] = useState("");
   const [brandVoice, setBrandVoice] = useState("");
   const [instructions, setInstructions] = useState("");
-  const [selected, setSelected] = useState<string[]>(["instagram", "linkedin", "x"]);
+  const [selected, setSelected] = useState<string[]>(["instagram", "linkedin"]);
   const [variations, setVariations] = useState(1);
   const [approval, setApproval] = useState(false);
   const [loading, setLoading] = useState(false);

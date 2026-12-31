@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { PostStatusBadge } from "@/components/post-status-badge";
+import { formatDateTime } from "@/lib/scheduling/format-date-time";
 import { useToast } from "@/components/ui/toast-provider";
 
 type HistoryPost = {
@@ -23,11 +24,6 @@ type HistoryPost = {
   publishing_user_name: string;
   platforms: { platform: string; account_name: string; status: string }[];
 };
-
-function formatDate(value: string | null) {
-  if (!value) return "—";
-  return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
-}
 
 function ActionForm({ action, postId, children }: { action: (state: PostActionState, formData: FormData) => Promise<PostActionState>; postId: string; children: React.ReactNode }) {
   const [state, formAction, pending] = useActionState(action, { ok: false, message: "" });
@@ -46,7 +42,7 @@ function ActionForm({ action, postId, children }: { action: (state: PostActionSt
   return <form action={formAction} className="inline-flex"><input type="hidden" name="postId" value={postId} /><Button type="submit" variant="outline" size="sm" disabled={pending}>{children}</Button></form>;
 }
 
-export function HistoryList({ posts }: { posts: HistoryPost[] }) {
+export function HistoryList({ posts, timezone }: { posts: HistoryPost[]; timezone: string | null }) {
   return <div className="space-y-4">
     {posts.map((post) => (
       <Card key={post.id} className="min-w-0 overflow-hidden shadow-sm">
@@ -61,9 +57,9 @@ export function HistoryList({ posts }: { posts: HistoryPost[] }) {
                 </div>
                 <p className="mt-3 line-clamp-3 whitespace-pre-wrap text-sm leading-6">{post.content || "Untitled post"}</p>
                 <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
-                  <span>Created {formatDate(post.created_at)}</span>
-                  {post.scheduled_at && <span>Scheduled {formatDate(post.scheduled_at)}</span>}
-                  {post.published_at && <span>Published {formatDate(post.published_at)}</span>}
+                  <span>Created {formatDateTime(post.created_at, timezone)}</span>
+                  {post.scheduled_at && <span>Scheduled {formatDateTime(post.scheduled_at, timezone)}</span>}
+                  {post.published_at && <span>Published {formatDateTime(post.published_at, timezone)}</span>}
                 </div>
               </div>
               <div className="flex flex-wrap gap-1 lg:max-w-sm lg:justify-end">

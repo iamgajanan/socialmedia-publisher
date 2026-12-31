@@ -145,7 +145,11 @@ export async function POST(request: Request) {
   }
 
   const scheduledAt = requestedScheduledAt ?? new Date().toISOString();
-  const { data: post, error: postError } = await admin.from("socialmedia_posts").insert({ profile_id: authentication.profileId, workspace_id: workspaceId, content: text, status: "scheduled", scheduled_at: scheduledAt, media_urls: mediaPaths, ...(youtube ? { publish_options: { youtube } } : {}) }).select("id").single();
+  // One publishing user per post lets the owner edit it in the app. Mixed selections stay unassigned.
+  const { data: ownerRows } = await admin.from("socialmedia_social_accounts").select("socialmedia_user_id").in("id", selection.accounts.map((account) => account.id));
+  const owners = [...new Set((ownerRows ?? []).map((row) => row.socialmedia_user_id))];
+  const publishingUserId = owners.length === 1 ? owners[0] : null;
+  const { data: post, error: postError } = await admin.from("socialmedia_posts").insert({ profile_id: authentication.profileId, workspace_id: workspaceId, socialmedia_user_id: publishingUserId, content: text, status: "scheduled", scheduled_at: scheduledAt, media_urls: mediaPaths, ...(youtube ? { publish_options: { youtube } } : {}) }).select("id").single();
   if (postError || !post) {
     console.error("api_publish_post_create_failed", { requestId, profileId: authentication.profileId, code: postError?.code, message: postError?.message });
     if (idempotencyKey) await admin.from("socialmedia_api_idempotency_keys").delete().eq("api_key_id", authentication.apiKeyId).eq("idempotency_key", idempotencyKey);

@@ -206,7 +206,8 @@ export async function runPublishingWorker(): Promise<PublishingWorkerResult> {
 
     const rows: WorkerRow[] = [];
     for (const link of links) {
-      if (link.status === "skipped") continue;
+      // Finished deliveries whose account was disconnected have no account id any more.
+      if (link.status === "skipped" || !link.social_account_id) continue;
 
       const { data: account } = await supabase
         .from("socialmedia_social_accounts")

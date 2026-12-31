@@ -2,6 +2,7 @@ import { Eye, Heart, MessageCircle, MousePointerClick, Send, Share2, Users } fro
 import { redirect } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { formatDateTime } from "@/lib/scheduling/format-date-time";
 import { createClient } from "@/lib/supabase/server";
 import { AnalyticsSyncButton } from "@/components/analytics-sync-button";
 
@@ -20,6 +21,7 @@ export default async function AnalyticsPage() {
   if (!claims?.claims?.sub) redirect("/auth/login");
 
   const profileId = String(claims.claims.sub);
+  const timezone = (await supabase.from("socialmedia_profiles").select("timezone").eq("id", profileId).maybeSingle()).data?.timezone;
   const from = new Date(Date.now() - 30 * 86400000).toISOString();
   const [postResult, accountResult, runResult, publishedResult] = await Promise.all([
     supabase.from("socialmedia_post_analytics")
@@ -96,7 +98,7 @@ export default async function AnalyticsPage() {
             <div className="rounded-xl bg-muted/40 p-3"><p className="text-muted-foreground">Snapshots</p><p className="mt-1 text-xl font-semibold">{runResult.data.metrics_written ?? 0}</p></div>
           </div>
           {Number(runResult.data.accounts_failed ?? 0) > 0 && <p className="text-xs text-destructive">{runResult.data.accounts_failed} account(s) failed during the latest sync.</p>}
-          <p className="text-xs text-muted-foreground">{runResult.data.finished_at ? `Finished ${new Date(runResult.data.finished_at).toLocaleString("en-IN")}` : "Run in progress"}</p>
+          <p className="text-xs text-muted-foreground">{runResult.data.finished_at ? `Finished ${formatDateTime(runResult.data.finished_at, timezone)}` : "Run in progress"}</p>
         </div> : <p className="py-10 text-center text-sm text-muted-foreground">No sync has run yet.</p>}
       </CardContent></Card>
     </section>

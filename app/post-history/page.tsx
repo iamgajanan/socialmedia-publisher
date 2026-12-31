@@ -62,7 +62,8 @@ export default async function PostHistoryPage({ searchParams }: { searchParams: 
       const { data: platformLinks } = await supabase.from("socialmedia_post_platforms").select("post_id").in("social_account_id", accountIds).limit(5000);
       for (const row of platformLinks ?? []) matchingIds.add(row.post_id);
     }
-    const { data: platformNameLinks } = await supabase.from("socialmedia_post_platforms").select("post_id").eq("platform", query).limit(5000);
+    const platformQuery = query.toLowerCase().replace(/[^a-z_]/g, "") || "none";
+    const { data: platformNameLinks } = await supabase.from("socialmedia_post_platforms").select("post_id").or(`platform.eq.${platformQuery},account_platform.eq.${platformQuery}`).limit(5000);
     for (const row of platformNameLinks ?? []) matchingIds.add(row.post_id);
     matchingPostIds = [...matchingIds];
   }
@@ -83,9 +84,9 @@ export default async function PostHistoryPage({ searchParams }: { searchParams: 
 
   const postIds = (posts ?? []).map((post) => post.id);
   const links = postIds.length
-    ? (await supabase.from("socialmedia_post_platforms").select("post_id,status,social_account_id,platform").in("post_id", postIds)).data ?? []
+    ? (await supabase.from("socialmedia_post_platforms").select("post_id,status,social_account_id,platform,account_platform,account_label").in("post_id", postIds)).data ?? []
     : [];
-  const accountIds = [...new Set(links.map((link) => link.social_account_id))];
+  const accountIds = [...new Set(links.map((link) => link.social_account_id).filter((id): id is string => Boolean(id)))];
   const accounts = accountIds.length
     ? (await supabase.from("socialmedia_social_accounts").select("id,platform,account_name").in("id", accountIds).eq("profile_id", userId)).data ?? []
     : [];
@@ -102,12 +103,13 @@ export default async function PostHistoryPage({ searchParams }: { searchParams: 
     platforms: links
       .filter((link) => link.post_id === post.id)
       .map((link) => ({
-        platform: PLATFORM_LABELS[link.platform ?? ""] ?? PLATFORM_LABELS[accountMap.get(link.social_account_id)?.platform ?? ""] ?? link.platform ?? "Platform",
-        account_name: accountMap.get(link.social_account_id)?.account_name ?? "Account",
+        platform: PLATFORM_LABELS[link.platform ?? link.account_platform ?? accountMap.get(link.social_account_id)?.platform ?? ""] ?? link.platform ?? link.account_platform ?? "Platform",
+        account_name: accountMap.get(link.social_account_id)?.account_name ?? link.account_label ?? "Disconnected account",
         status: link.status,
       })),
   }));
 
+  const profileResult = await supabase.from("socialmedia_profiles").select("timezone").eq("id", userId).maybeSingle();
   const totalPages = Math.max(1, Math.ceil((count ?? 0) / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
 
@@ -124,7 +126,7 @@ export default async function PostHistoryPage({ searchParams }: { searchParams: 
         <Card><CardContent className="p-6 text-sm text-destructive">Post history could not be loaded.</CardContent></Card>
       ) : history.length ? (
         <>
-          <HistoryList posts={history} />
+          <HistoryList posts={history} timezone={profileResult.data?.timezone ?? null} />
           {totalPages > 1 && (
             <div className="flex items-center justify-between rounded-2xl border bg-muted/20 p-3">
               <Button asChild variant="outline" size="sm" disabled={currentPage <= 1}>

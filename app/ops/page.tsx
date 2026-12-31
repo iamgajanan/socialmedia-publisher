@@ -13,7 +13,7 @@ function formatNumber(value: number) {
 
 function formatDate(value: string | null) {
   if (!value) return "—";
-  return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+  return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" }).format(new Date(value));
 }
 
 export default async function OpsPage() {
@@ -85,7 +85,7 @@ export default async function OpsPage() {
 
   const { data: recentFailures } = await admin
     .from("socialmedia_post_platforms")
-    .select("id,post_id,social_account_id,error_message,updated_at")
+    .select("id,post_id,social_account_id,account_platform,account_label,error_message,updated_at")
     .eq("status", "failed")
     .order("updated_at", { ascending: false })
     .limit(10);
@@ -164,7 +164,7 @@ export default async function OpsPage() {
               {(recentFailures ?? []).length ? recentFailures?.map((failure) => {
                 const account = accountMap.get(failure.social_account_id);
                 return <div key={failure.id} className="rounded-xl border p-3">
-                  <div className="flex items-center justify-between gap-3 text-xs"><span className="font-medium">{account?.platform ?? "Unknown platform"} · {account?.account_name ?? "Unknown account"}</span><span className="text-muted-foreground">{formatDate(failure.updated_at)}</span></div>
+                  <div className="flex items-center justify-between gap-3 text-xs"><span className="font-medium">{account?.platform ?? failure.account_platform ?? "Unknown platform"} · {account?.account_name ?? failure.account_label ?? "Disconnected account"}</span><span className="text-muted-foreground">{formatDate(failure.updated_at)}</span></div>
                   <p className="mt-2 text-sm leading-5 text-destructive">{failure.error_message || "Publishing failed without a recorded provider message."}</p>
                   <p className="mt-1 text-[11px] text-muted-foreground">Post {failure.post_id}</p>
                 </div>;

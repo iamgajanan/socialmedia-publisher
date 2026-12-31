@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import { LogoMark } from "@/components/brand/logo-mark";
 import { LogoutButton } from "@/components/logout-button";
 import { ThemeSwitcher } from "@/components/theme-switcher";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -54,7 +55,7 @@ type DashboardShellProps = {
   workspaces: { id: string; name: string; role: string }[];
 };
 
-function Brand({ workspace }: { workspace: DashboardShellProps["currentWorkspace"] }) { return <Link href="/dashboard" className="group flex min-w-0 items-center gap-3 px-2 outline-none"><span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-xl text-white shadow-sm transition-[transform,box-shadow] duration-200 group-hover:-translate-y-px group-hover:shadow-md" style={{ backgroundColor: workspace.primaryColor }}>{workspace.logoUrl ? <img src={workspace.logoUrl} alt="" className="size-full object-cover" /> : <Sparkles className="size-4" />}</span><span className="truncate text-base font-semibold tracking-tight">{workspace.name}</span></Link>; }
+function Brand({ workspace }: { workspace: DashboardShellProps["currentWorkspace"] }) { return <Link href="/dashboard" className="group flex min-w-0 items-center gap-3 px-2 outline-none"><span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-xl text-white shadow-sm transition-[transform,box-shadow] duration-200 group-hover:-translate-y-px group-hover:shadow-md" style={{ backgroundColor: workspace.primaryColor }}>{workspace.logoUrl ? <img src={workspace.logoUrl} alt="" className="size-full object-cover" /> : <LogoMark className="size-5" />}</span><span className="truncate text-base font-semibold tracking-tight">{workspace.name}</span></Link>; }
 
 function Navigation({ onNavigate, mobile = false }: { onNavigate?: () => void; mobile?: boolean }) {
   const pathname = usePathname();

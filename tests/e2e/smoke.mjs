@@ -74,3 +74,11 @@ test("the token renewal job rejects calls without the cron secret", async () => 
   const job = await fetch(`${base}/api/cron/token-renewal`, { redirect: "manual" });
   assert.equal(job.status, 401);
 });
+
+test("the app icon and share image are public", async () => {
+  for (const [path, type] of [["/icon.svg", /svg/], ["/favicon.ico", /icon/], ["/opengraph-image.png", /png/]]) {
+    const asset = await fetch(`${base}${path}`, { redirect: "manual" });
+    assert.equal(asset.status, 200, path);
+    assert.match(asset.headers.get("content-type") ?? "", type);
+  }
+});

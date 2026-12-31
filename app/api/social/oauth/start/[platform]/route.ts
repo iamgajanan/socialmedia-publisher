@@ -4,13 +4,14 @@ import { consumeRateLimit, requestFingerprint } from "@/lib/security/rate-limit"
 import { cookies } from "next/headers";
 import { createHash, randomBytes } from "node:crypto";
 import { encryptToken } from "@/lib/social/token-crypto";
+import { isPlatformAvailable } from "@/lib/social/availability";
 import { createDpopKey, createPkce, discoverBlueskyAuthServer, postDpopForm, serializeJwk } from "@/lib/social/bluesky-oauth";
 import { SOCIAL_PLATFORMS, getPkceVerifierCookieName, getProviderConfig, type SocialPlatform } from "@/lib/social/oauth";
 function isPlatform(value: string): value is SocialPlatform { return SOCIAL_PLATFORMS.includes(value as SocialPlatform); }
 function createVerifier() { return randomBytes(48).toString("base64url"); }
 function createChallenge(verifier: string) { return createHash("sha256").update(verifier).digest("base64url"); }
 export async function GET(request: Request, { params }: { params: Promise<{ platform: string }> }) {
-  const { platform } = await params; if (!isPlatform(platform)) return NextResponse.redirect(new URL("/connect-accounts?error=unsupported", request.url));
+  const { platform } = await params; if (!isPlatform(platform) || !isPlatformAvailable(platform)) return NextResponse.redirect(new URL("/connect-accounts?error=unsupported", request.url));
   const supabase = await createClient(); const { data: claims } = await supabase.auth.getClaims(); const userId = claims?.claims?.sub; if (!userId) return NextResponse.redirect(new URL("/auth/login", request.url));
   if (!(await consumeRateLimit(`oauth-start:user:${String(userId)}`, 10, 600)) || !(await consumeRateLimit(`oauth-start:ip:${await requestFingerprint()}`, 20, 600))) return NextResponse.redirect(new URL(`/connect-accounts?error=rate_limit&platform=${platform}`, request.url));
   const config = getProviderConfig(platform); if (!config) return NextResponse.redirect(new URL(`/connect-accounts?error=setup&platform=${platform}`, request.url));

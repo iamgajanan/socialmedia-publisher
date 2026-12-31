@@ -10,6 +10,9 @@ import { createClient } from "@/lib/supabase/server";
 import { getLoginState } from "@/lib/social/token-lifecycle";
 import { connectHref } from "@/lib/social/youtube-connect";
 
+// "Publish now" keeps working after the page has answered; videos need the time.
+export const maxDuration = 300;
+
 type CreatePostPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
