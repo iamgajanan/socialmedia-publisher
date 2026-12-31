@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { createClient } from "@/lib/supabase/server";
+import { getLoginState } from "@/lib/social/token-lifecycle";
 import { connectHref } from "@/lib/social/youtube-connect";
 
 type CreatePostPageProps = {
@@ -56,22 +57,23 @@ async function CreatePostContent({ searchParams }: CreatePostPageProps) {
   const [{ data: accounts }, { data: attentionAccounts }] = await Promise.all([
     supabase
       .from("socialmedia_social_accounts")
-      .select("id, platform, account_name, username, avatar_url, status")
+      .select("id, platform, account_name, username, avatar_url, status, token_expires_at")
       .eq("profile_id", profileId)
       .eq("socialmedia_user_id", activeUser.id)
       .eq("status", "connected")
       .order("created_at", { ascending: false }),
     supabase
       .from("socialmedia_social_accounts")
-      .select("id, platform, account_name, username, avatar_url, status")
+      .select("id, platform, account_name, username, avatar_url, status, token_expires_at")
       .eq("profile_id", profileId)
       .eq("socialmedia_user_id", activeUser.id)
       .neq("status", "connected")
       .order("created_at", { ascending: false }),
   ]);
 
-  const connectedAccounts = accounts ?? [];
-  const attention = attentionAccounts ?? [];
+  const isExpired = (account: { platform: string; token_expires_at: string | null }) => getLoginState(account.platform, account.token_expires_at) === "expired";
+  const connectedAccounts = (accounts ?? []).filter((account) => !isExpired(account));
+  const attention = [...(accounts ?? []).filter(isExpired), ...(attentionAccounts ?? [])];
 
   return (
     <div className="space-y-8">

@@ -4,6 +4,10 @@
     {
       "path": "/api/cron/analytics",
       "schedule": "15 11 * * *"
+    },
+    {
+      "path": "/api/cron/token-renewal",
+      "schedule": "30 3 * * *"
     }
   ]
 }

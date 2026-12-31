@@ -183,6 +183,15 @@ export const instagramPublisher: Publisher = {
     if (!result.id) throw new PublisherError("Instagram published the media but did not return a media ID.", { code: "missing_post_id" });
     return { platformPostId: result.id };
   },
+  async refreshAccessToken(_account, accessToken) {
+    const url = new URL("https://graph.instagram.com/refresh_access_token");
+    url.searchParams.set("grant_type", "ig_refresh_token");
+    url.searchParams.set("access_token", accessToken);
+    const response = await providerFetch(url.toString(), { method: "GET" });
+    const data = await response.json() as { access_token?: string; expires_in?: number };
+    if (!data.access_token) throw new PublisherError("Instagram did not return a refreshed access token.", { code: "instagram_refresh_failed" });
+    return { accessToken: data.access_token, expiresIn: data.expires_in };
+  },
   async getAccount(accessToken) {
     const response = await providerFetch(
       `${instagramGraphBase()}/me?fields=user_id,username,account_type&access_token=${encodeURIComponent(accessToken)}`,

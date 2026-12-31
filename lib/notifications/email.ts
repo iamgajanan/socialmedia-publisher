@@ -52,7 +52,10 @@ function formatDate(value: unknown, timeZone = "Asia/Kolkata") {
 }
 
 export function renderNotificationEmail(eventType: string, payload: NotificationEmailPayload) {
+  const loginExpiring = eventType === "token_expired" && payload.stage === "expiring";
+  const accountPlatform = formatPlatform(stringValue(payload.platform));
   const title =
+    loginExpiring ? `Reconnect ${accountPlatform || "your social account"} soon` :
     eventType === "post_scheduled" ? "Post scheduled" :
     eventType === "post_published" ? "Post published successfully" :
     eventType === "post_failed" ? "Post publishing failed" :
@@ -60,6 +63,8 @@ export function renderNotificationEmail(eventType: string, payload: Notification
     "Social account token expired";
 
   const heading =
+    loginExpiring ? "This login runs out soon. Open Connected platforms in OmniSocial and reconnect it to keep publishing." :
+    eventType === "token_expired" ? "This login no longer works, so posts to it will fail. Open Connected platforms in OmniSocial and reconnect it." :
     eventType === "post_scheduled" ? "Your post is scheduled and will be published at the time below." :
     eventType === "post_published" ? "Your post was successfully published to the selected destinations." :
     eventType === "post_failed" ? "Your post could not be published to one or more destinations." :
@@ -83,6 +88,10 @@ export function renderNotificationEmail(eventType: string, payload: Notification
     if (scheduledAt && eventType === "post_scheduled") details.push(["Scheduled for", `${scheduledAt} (${timezone})`]);
     if (publishedAt && eventType === "post_published") details.push(["Published at", `${publishedAt} (${timezone})`]);
     if (postId) details.push(["Post ID", postId]);
+  } else if (eventType === "token_expired") {
+    const expiresAt = formatDate(payload.expiresAt, timezone);
+    details.push(["Platform", accountPlatform], ["Account", stringValue(payload.account)]);
+    if (expiresAt) details.push([loginExpiring ? "Runs out" : "Ran out", `${expiresAt} (${timezone})`]);
   } else {
     for (const [key, value] of Object.entries(payload)) {
       if (["content", "postTitle", "platforms", "failedPlatforms", "scheduledAt", "publishedAt", "timezone", "postId"].includes(key)) continue;
