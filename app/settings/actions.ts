@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
+import { revokeYoutubeAccess } from "@/lib/social/google-revoke";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
@@ -81,6 +82,8 @@ export async function deleteAccount(_previous: SettingsState, formData: FormData
   if (String(formData.get("confirmation") ?? "") !== "DELETE") return { error: "Type DELETE to confirm account deletion.", success: null };
   const { supabase, userId } = await requireUser();
   const admin = createAdminClient();
+  const { data: youtubeAccounts } = await admin.from("socialmedia_social_accounts").select("id,platform,external_account_id").eq("profile_id", userId).eq("platform", "youtube");
+  await revokeYoutubeAccess(admin, youtubeAccounts ?? []);
   const { error } = await admin.auth.admin.deleteUser(userId);
   if (error) return { error: error.message, success: null };
   await supabase.auth.signOut({ scope: "local" });

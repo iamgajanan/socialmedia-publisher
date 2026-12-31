@@ -69,3 +69,8 @@ test("the YouTube connect guide requires signing in", async () => {
   const page = await fetch(`${base}/connect-accounts/youtube`, { redirect: "manual" });
   assert.ok([302, 307, 308].includes(page.status), `unexpected status ${page.status}`);
 });
+
+test("the token renewal job rejects calls without the cron secret", async () => {
+  const job = await fetch(`${base}/api/cron/token-renewal`, { redirect: "manual" });
+  assert.equal(job.status, 401);
+});

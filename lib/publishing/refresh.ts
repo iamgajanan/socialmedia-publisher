@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decryptToken, encryptToken } from "@/lib/social/token-crypto";
+import { getLoginState } from "@/lib/social/token-lifecycle";
 import { getPublisher } from "./providers";
 import { PublisherError } from "./providers/types";
 import type { PublisherAccount, RefreshResult } from "./providers/types";
@@ -13,6 +14,9 @@ export async function getUsableAccessToken(account: PublisherAccount) {
   const current = decryptToken(secrets.access_token_ciphertext);
   const expiresAt = account.token_expires_at ? Date.parse(account.token_expires_at) : Number.POSITIVE_INFINITY;
   if (expiresAt > Date.now() + 120_000) return current;
+  if (!secrets.refresh_token_ciphertext && getLoginState(account.platform, account.token_expires_at) === "expired") {
+    throw new PublisherError("This account's login has expired. Reconnect it, then publish again.", { code: "token_refresh_failed" });
+  }
   const publisher = getPublisher(account.platform);
   if (publisher.refreshAccessToken) {
     const refreshed = await publisher.refreshAccessToken(account, current);
@@ -23,6 +27,22 @@ export async function getUsableAccessToken(account: PublisherAccount) {
   if (!refreshed) throw new PublisherError("The provider rejected the token refresh.", { code: "token_refresh_failed" });
   await persistRefreshedToken(admin, account.id, refreshed);
   return refreshed.accessToken;
+}
+
+/** Instagram and Threads renewals last 60 days. Used only if the provider leaves the lifetime out. */
+const DEFAULT_RENEWAL_SECONDS = 60 * 24 * 60 * 60;
+
+/** Extends a login that has not run out yet. */
+export async function renewAccessToken(account: PublisherAccount) {
+  const publisher = getPublisher(account.platform);
+  if (!publisher.refreshAccessToken) throw new Error(`${account.platform} logins cannot be renewed.`);
+  const admin = createAdminClient();
+  const { data: secrets, error } = await admin.from("socialmedia_account_secrets").select("access_token_ciphertext").eq("social_account_id", account.id).maybeSingle();
+  if (error) throw new Error(`Unable to load social account secrets: ${error.message}`);
+  if (!secrets?.access_token_ciphertext) throw new PublisherError("This social account has no stored access token.", { code: "token_missing" });
+  const renewed = await publisher.refreshAccessToken(account, decryptToken(secrets.access_token_ciphertext));
+  if (!renewed) throw new PublisherError("The provider rejected the token refresh.", { code: "token_refresh_failed" });
+  await persistRefreshedToken(admin, account.id, { ...renewed, expiresIn: renewed.expiresIn ?? DEFAULT_RENEWAL_SECONDS });
 }
 
 async function persistRefreshedToken(admin: ReturnType<typeof createAdminClient>, accountId: string, refreshed: RefreshResult) {

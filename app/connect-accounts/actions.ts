@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { decryptToken, encryptToken } from "@/lib/social/token-crypto";
 import { getProviderConfig } from "@/lib/social/oauth";
+import { revokeYoutubeAccess } from "@/lib/social/google-revoke";
 import { getPublisher } from "@/lib/publishing/providers";
 import type { PublisherAccount } from "@/lib/publishing/providers/types";
 import { enqueueNotification } from "@/lib/notifications";
@@ -20,11 +21,12 @@ async function requireUser() {
 export async function disconnectAccount(accountId: string) {
   const { userId } = await requireUser();
   const admin = createAdminClient();
-  const { data: account } = await admin.from("socialmedia_social_accounts").select("id,platform,account_name,created_at").eq("id", accountId).eq("profile_id", userId).maybeSingle();
+  const { data: account } = await admin.from("socialmedia_social_accounts").select("id,platform,external_account_id,account_name,created_at").eq("id", accountId).eq("profile_id", userId).maybeSingle();
   if (account) await enqueueNotification({ profileId: userId, eventType: "account_disconnected", dedupeKey: `account_disconnected:${account.id}:${account.created_at}`, socialAccountId: account.id, payload: { platform: account.platform, account: account.account_name } });
+  const accessRemoved = account ? await revokeYoutubeAccess(admin, [account]) : true;
   const { error } = await admin.from("socialmedia_social_accounts").delete().eq("id", accountId).eq("profile_id", userId);
   if (error) redirect("/connect-accounts?error=disconnect");
-  redirect("/connect-accounts?disconnected=1");
+  redirect(`/connect-accounts?disconnected=1${accessRemoved ? "" : "&access=kept"}`);
 }
 
 export async function refreshAccount(accountId: string) {
@@ -45,11 +47,15 @@ export async function refreshAccount(accountId: string) {
   const currentAccessToken = decryptToken(secrets.access_token_ciphertext);
   let refreshed: { accessToken: string; expiresIn?: number } | null = null;
 
-  if (publisher.refreshAccessToken) {
-    refreshed = await publisher.refreshAccessToken(publisherAccount, currentAccessToken);
-  } else if (publisher.refreshToken && secrets.refresh_token_ciphertext) {
-    refreshed = await publisher.refreshToken(publisherAccount, decryptToken(secrets.refresh_token_ciphertext));
-  }
+  let refreshFailed = false;
+  try {
+    if (publisher.refreshAccessToken) {
+      refreshed = await publisher.refreshAccessToken(publisherAccount, currentAccessToken);
+    } else if (publisher.refreshToken && secrets.refresh_token_ciphertext) {
+      refreshed = await publisher.refreshToken(publisherAccount, decryptToken(secrets.refresh_token_ciphertext));
+    }
+  } catch { refreshFailed = true; }
+  if (refreshFailed) redirect(`/connect-accounts?error=refresh&platform=${account.platform}`);
 
   if (!refreshed && secrets.refresh_token_ciphertext) {
     const config = getProviderConfig(account.platform as Parameters<typeof getProviderConfig>[0]);
