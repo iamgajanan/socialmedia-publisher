@@ -85,7 +85,7 @@ export default function Home() {
 
       <section className="border-t bg-primary/[0.06]"><div className="mx-auto flex max-w-7xl flex-col gap-6 px-5 py-16 sm:flex-row sm:items-center sm:justify-between lg:px-8"><div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Ready when you are</p><h2 className="mt-2 text-3xl font-semibold tracking-tight">Bring your publishing workflow together.</h2></div><Button asChild size="lg"><Link href="/auth/sign-up">Start for free <ArrowRight /></Link></Button></div></section>
 
-      <footer className="mx-auto flex max-w-7xl flex-col gap-3 px-5 py-10 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between lg:px-8"><p>© 2026 OmniSocial</p><div className="flex gap-5"><Link href="/settings" className="hover:text-foreground">Settings</Link><Link href="/connect-accounts" className="hover:text-foreground">Connections</Link><Link href="/auth/login" className="hover:text-foreground">Log in</Link></div></footer>
+      <footer className="mx-auto flex max-w-7xl flex-col gap-3 px-5 py-10 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between lg:px-8"><p>© 2026 OmniSocial</p><div className="flex flex-wrap gap-x-5 gap-y-2"><Link href="/privacy" className="hover:text-foreground">Privacy</Link><Link href="/terms" className="hover:text-foreground">Terms</Link><Link href="/settings" className="hover:text-foreground">Settings</Link><Link href="/connect-accounts" className="hover:text-foreground">Connections</Link><Link href="/auth/login" className="hover:text-foreground">Log in</Link></div></footer>
     </main>
   );
 }

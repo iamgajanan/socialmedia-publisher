@@ -10,6 +10,10 @@ function getSupabaseConfig() {
   return url && publishableKey ? { url, publishableKey } : null;
 }
 
+// Readable without a session. OAuth reviewers and users must be able to open
+// the legal pages before signing in. Matched exactly, not by prefix.
+const PUBLIC_PAGES = new Set(["/", "/privacy", "/terms"]);
+
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
   const config = getSupabaseConfig();
@@ -39,7 +43,7 @@ export async function updateSession(request: NextRequest) {
   const user = data?.claims;
 
   const isPublicRoute =
-    request.nextUrl.pathname === "/" ||
+    PUBLIC_PAGES.has(request.nextUrl.pathname) ||
     request.nextUrl.pathname.startsWith("/auth") || request.nextUrl.pathname.startsWith("/api/cron");
 
   if (!isPublicRoute && !user) {
