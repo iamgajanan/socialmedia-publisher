@@ -128,7 +128,7 @@ export default async function OpsPage() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex items-center gap-2"><Badge variant="secondary">Internal</Badge><span className="text-xs text-muted-foreground">{user.email}</span></div>
-            <h1 className="mt-2 text-2xl font-semibold tracking-tight">Operations</h1>
+            <h1 className="mt-2 text-[1.75rem] font-medium">Operations</h1>
             <p className="mt-1 text-sm text-muted-foreground">Production visibility for publishing, OAuth, workers, queues, and billing health.</p>
           </div>
           <Button asChild variant="outline"><a href="/ops"><RefreshCw />Refresh</a></Button>
@@ -137,9 +137,9 @@ export default async function OpsPage() {
         <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {metricCards.map(([label, value, Icon]) => (
             <Card key={label}>
-              <CardContent className="p-5">
+              <CardContent>
                 <div className="flex items-center justify-between"><p className="text-sm text-muted-foreground">{label}</p><Icon className="size-4 text-muted-foreground" /></div>
-                <p className="mt-3 text-3xl font-semibold tracking-tight">{formatNumber(value)}</p>
+                <p className="mt-3 text-[1.75rem] leading-none font-medium tabular-nums">{formatNumber(value)}</p>
               </CardContent>
             </Card>
           ))}
@@ -149,7 +149,7 @@ export default async function OpsPage() {
           <CardHeader><CardTitle>Operational health</CardTitle></CardHeader>
           <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {healthCards.map(([label, value]) => (
-              <div key={label} className="flex items-center justify-between rounded-xl border bg-muted/20 px-4 py-3">
+              <div key={label} className="flex items-center justify-between rounded-lg border bg-muted/20 px-4 py-3">
                 <span className="text-sm">{label}</span>
                 <Badge variant={value > 0 ? "destructive" : "secondary"}>{formatNumber(value)}</Badge>
               </div>
@@ -163,7 +163,7 @@ export default async function OpsPage() {
             <CardContent className="space-y-3">
               {(recentFailures ?? []).length ? recentFailures?.map((failure) => {
                 const account = accountMap.get(failure.social_account_id);
-                return <div key={failure.id} className="rounded-xl border p-3">
+                return <div key={failure.id} className="rounded-lg border p-3">
                   <div className="flex items-center justify-between gap-3 text-xs"><span className="font-medium">{account?.platform ?? failure.account_platform ?? "Unknown platform"} · {account?.account_name ?? failure.account_label ?? "Disconnected account"}</span><span className="text-muted-foreground">{formatDate(failure.updated_at)}</span></div>
                   <p className="mt-2 text-sm leading-5 text-destructive">{failure.error_message || "Publishing failed without a recorded provider message."}</p>
                   <p className="mt-1 text-[11px] text-muted-foreground">Post {failure.post_id}</p>
@@ -176,7 +176,7 @@ export default async function OpsPage() {
             <CardHeader><CardTitle>Worker runs</CardTitle></CardHeader>
             <CardContent className="space-y-2">
               {(workerRuns ?? []).length ? workerRuns?.map((run) => (
-                <div key={run.id} className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5">
+                <div key={run.id} className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5">
                   <div className="min-w-0"><p className="truncate text-sm font-medium">{run.worker_type}</p><p className="text-[11px] text-muted-foreground">{formatDate(run.started_at)}{run.duration_ms != null ? ` · ${run.duration_ms}ms` : ""}</p></div>
                   <Badge variant={run.status === "succeeded" ? "secondary" : run.status === "failed" ? "destructive" : "outline"}>{run.status}</Badge>
                 </div>

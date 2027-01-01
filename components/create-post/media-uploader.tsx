@@ -1,10 +1,14 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ArrowDown, ArrowUp, CheckCircle2, FileImage, Film, Loader2, Upload, X, XCircle } from "lucide-react";
+import { ArrowLeft, ArrowRight, ImagePlus, X } from "lucide-react";
 
 import { createMediaUploadUrl } from "@/app/create-post/media-actions";
+import { MediaPicker } from "@/components/create-post/media-picker";
+import { PrivateMedia } from "@/components/media/media-strip";
 import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
 const MAX_FILE_SIZE = 100 * 1024 * 1024;
@@ -111,7 +115,7 @@ export function MediaUploader({
 
 function removeFromPost(path: string) {
     onUploaded(uploaded.filter((item) => item.path !== path));
-    setMessage("Media removed from this post.");
+    setMessage("File removed from this post. It stays in your library");
   }
 
   function moveMedia(index: number, direction: -1 | 1) {
@@ -184,7 +188,7 @@ function removeFromPost(path: string) {
       }
 
       onUploaded([...uploaded, ...results]);
-      setMessage(`${results.length} media file${results.length === 1 ? "" : "s"} uploaded.`);
+      setMessage(`${results.length} ${results.length === 1 ? "file" : "files"} uploaded`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "The upload failed.");
     } finally {
@@ -195,105 +199,50 @@ function removeFromPost(path: string) {
     }
   }
 
+  const room = Math.max(0, maxFiles - uploaded.length);
+  const isProblem = Boolean(message) && !/uploaded|removed|added/.test(message ?? "");
+
+  function addFromLibrary(files: UploadedMedia[]) {
+    const fresh = files.filter((file) => !uploaded.some((item) => item.path === file.path)).slice(0, room);
+    if (!fresh.length) return;
+    onUploaded([...uploaded, ...fresh]);
+    setMessage(`${fresh.length} ${fresh.length === 1 ? "file" : "files"} added from your library`);
+  }
+
   return (
-    <div className="mt-5 rounded-2xl border bg-muted/20 p-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm font-semibold">Media</p>
-          <p className="text-xs leading-5 text-muted-foreground">Upload media once to private storage; the publishing worker sends it to each selected destination.</p>
-        </div>
-        <input
-          ref={inputRef}
-          type="file"
-          multiple
-          accept={ACCEPTED_TYPES.join(",")}
-          className="sr-only"
-          onChange={(event) => handleFiles(event.target.files)}
-          disabled={uploading}
-        />
-        <div className="flex items-center gap-2">
-          {uploading && (
-            <Button type="button" variant="outline" onClick={() => xhrRef.current?.abort()}>
-              Cancel
-            </Button>
-          )}
-          <Button type="button" variant="outline" onClick={() => inputRef.current?.click()} disabled={uploading}>
-            {uploading ? <Loader2 className="animate-spin" /> : <Upload />}
-            {uploading ? `Uploading… ${progress}%` : "Upload media"}
-          </Button>
-        </div>
-      </div>
-
-      {uploading && (
-        <div className="mt-4">
-          <div className="mb-1 flex items-center justify-between text-[11px] text-muted-foreground">
-            <span>Uploading securely to private storage</span>
-            <span>{progress}%</span>
-          </div>
-          <div className="h-2 overflow-hidden rounded-full bg-muted">
-            <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${progress}%` }} />
-          </div>
-        </div>
-      )}
-
+    <div className="space-y-3">
       {uploaded.length > 0 && (
-        <div className="mt-4 grid gap-2 sm:grid-cols-2">
+        <ol className="flex flex-wrap gap-2">
           {uploaded.map((item, index) => (
-            <div key={item.path} className="flex min-w-0 items-center gap-3 rounded-xl border bg-background p-3">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
-                {item.type.startsWith("video/") ? <Film className="size-4" /> : <FileImage className="size-4" />}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium">{item.name}</span>
-                <span className="block text-xs text-muted-foreground">{item.available === false ? "File missing from storage" : `${(item.size / 1024 / 1024).toFixed(1)} MB · ${item.type.split("/")[1]?.toUpperCase() ?? "MEDIA"}`}</span>
-              </span>
-              <div className="flex shrink-0 items-center gap-1">
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  className="size-8"
-                  onClick={() => moveMedia(index, -1)}
-                  disabled={index === 0 || uploading}
-                  aria-label={`Move ${item.name} up`}
-                >
-                  <ArrowUp />
-                </Button>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  className="size-8"
-                  onClick={() => moveMedia(index, 1)}
-                  disabled={index === uploaded.length - 1 || uploading}
-                  aria-label={`Move ${item.name} down`}
-                >
-                  <ArrowDown />
-                </Button>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  className="size-8 text-muted-foreground hover:text-destructive"
-                  onClick={() => removeFromPost(item.path)}
-                  disabled={uploading}
-                  aria-label={`Remove ${item.name} from this post`}
-                >
-                  <X />
-                </Button>
-                <CheckCircle2 className="ml-1 size-4 text-primary" />
+            <li key={item.path} className="w-28 overflow-hidden rounded-lg border bg-card">
+              <div className="relative">
+                {item.available === false
+                  ? <span className="flex h-28 items-center justify-center bg-destructive/10 px-2 text-center text-xs text-destructive">Missing from storage</span>
+                  : <PrivateMedia path={item.path} type={item.type} alt={item.name} className="h-28 w-full object-cover" />}
+                <Button type="button" size="icon-xs" variant="secondary" className="absolute top-1 right-1" onClick={() => removeFromPost(item.path)} disabled={uploading} aria-label={`Remove ${item.name} from this post`}><X /></Button>
               </div>
-            </div>
+              <div className="flex items-center justify-between gap-1 p-1">
+                {uploaded.length > 1 ? (
+                  <>
+                    <Button type="button" size="icon-xs" variant="ghost" onClick={() => moveMedia(index, -1)} disabled={index === 0 || uploading} aria-label={`Move ${item.name} earlier`}><ArrowLeft /></Button>
+                    <span className="text-xs text-muted-foreground tabular-nums">{index + 1}</span>
+                    <Button type="button" size="icon-xs" variant="ghost" onClick={() => moveMedia(index, 1)} disabled={index === uploaded.length - 1 || uploading} aria-label={`Move ${item.name} later`}><ArrowRight /></Button>
+                  </>
+                ) : <span className="truncate px-1 py-0.5 text-xs text-muted-foreground" title={item.name}>{item.name}</span>}
+              </div>
+            </li>
           ))}
-        </div>
+        </ol>
       )}
 
-      {message && (
-        <div className={cn("mt-3 flex items-start gap-2 rounded-xl border px-3 py-2.5 text-xs", message.includes("uploaded") || message.includes("removed") ? "border-primary/20 bg-primary/5" : "border-destructive/30 bg-destructive/5 text-destructive")}>
-          {message.includes("uploaded") || message.includes("removed") ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" /> : <XCircle className="mt-0.5 size-4 shrink-0" />}
-          <span>{message}</span>
-        </div>
-      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <input ref={inputRef} type="file" multiple accept={(allowedTypes?.length ? allowedTypes : ACCEPTED_TYPES).join(",")} className="sr-only" tabIndex={-1} aria-label="Choose media files" onChange={(event) => handleFiles(event.target.files)} disabled={uploading} />
+        <Button type="button" variant="outline" size="sm" onClick={() => inputRef.current?.click()} disabled={uploading || room === 0}>{uploading ? <Spinner /> : <ImagePlus />}{uploading ? `Uploading ${progress}%` : "Add media"}</Button>
+        <MediaPicker disabled={uploading || room === 0} allowedTypes={allowedTypes} onPick={addFromLibrary} />
+        {uploading && <Button type="button" variant="ghost" size="sm" onClick={() => xhrRef.current?.abort()}>Cancel</Button>}
+      </div>
+      {uploading && <Progress value={progress} aria-label="Upload progress" className="h-1.5" />}
+      {message && <p role={isProblem ? "alert" : "status"} className={cn("text-sm", isProblem ? "text-destructive" : "text-muted-foreground")}>{message}</p>}
     </div>
   );
 }

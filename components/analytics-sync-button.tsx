@@ -1,39 +1,31 @@
 "use client";
 
-import { useState } from "react";
+import { useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { RefreshCw } from "lucide-react";
-import { Button } from "@/components/ui/button";
 
-type SyncResponse = { ok?: boolean; error?: string; results?: Array<{ metricsWritten?: number }> };
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { useToast } from "@/components/ui/toast-provider";
 
 export function AnalyticsSyncButton() {
-  const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState("");
+  const [pending, startTransition] = useTransition();
+  const { toast } = useToast();
+  const router = useRouter();
 
-  async function sync() {
-    setLoading(true);
-    setMessage("");
-    try {
-      const response = await fetch("/api/analytics/sync", { method: "POST" });
-      const body = (await response.json()) as SyncResponse;
-      if (!response.ok || !body.ok) throw new Error(body.error ?? "Sync failed.");
-      const written = (body.results ?? []).reduce((total, item) => total + (item.metricsWritten ?? 0), 0);
-      setMessage(`Synced successfully · ${written} metric snapshots updated`);
-      window.location.reload();
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Sync failed.");
-    } finally {
-      setLoading(false);
-    }
+  function sync() {
+    startTransition(async () => {
+      try {
+        const response = await fetch("/api/analytics/sync", { method: "POST" });
+        const body = (await response.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+        if (!response.ok || !body.ok) throw new Error(body.error ?? "Try again in a moment.");
+        toast({ title: "Numbers updated", variant: "success" });
+        router.refresh();
+      } catch (error) {
+        toast({ title: "Numbers not updated", message: error instanceof Error ? error.message : "Try again in a moment.", variant: "error" });
+      }
+    });
   }
 
-  return (
-    <div className="flex items-center gap-3">
-      {message && <span className="text-xs text-muted-foreground">{message}</span>}
-      <Button onClick={sync} disabled={loading} variant="outline">
-        <RefreshCw className={loading ? "size-4 animate-spin" : "size-4"} />
-        {loading ? "Syncing…" : "Sync analytics"}
-      </Button>
-    </div>
-  );
+  return <Button onClick={sync} disabled={pending} variant="outline" size="sm">{pending ? <Spinner /> : <RefreshCw />}Update numbers</Button>;
 }

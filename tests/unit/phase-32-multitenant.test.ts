@@ -6,6 +6,7 @@ const migration = readFileSync("supabase/migrations/20261012175048_phase32_multi
 const apiAuth = readFileSync("lib/api/api-auth.ts", "utf8");
 const apiKeys = readFileSync("app/api/v1/api-keys/route.ts", "utf8");
 const shell = readFileSync("components/dashboard/dashboard-shell.tsx", "utf8");
+const navigation = readFileSync("components/dashboard/navigation.ts", "utf8");
 const workspaceServer = readFileSync("lib/workspace/server.ts", "utf8");
 
 test("Phase 32 adds workspace white-label identity fields", () => {
@@ -33,7 +34,7 @@ test("workspace context denies inactive members before exposing tenant resources
 test("Phase 32 records workspace API usage and exposes a workspace switcher", () => {
   assert.match(migration, /socialmedia_record_api_request/);
   assert.match(apiAuth, /socialmedia_record_api_request/);
-  assert.match(shell, /WorkspaceSwitcher/);
-  assert.match(shell, /settings\/branding/);
-  assert.match(shell, /\/usage/);
+  assert.match(shell, /switchWorkspace/);
+  assert.match(navigation, /settings\/branding/);
+  assert.match(navigation, /\/usage/);
 });

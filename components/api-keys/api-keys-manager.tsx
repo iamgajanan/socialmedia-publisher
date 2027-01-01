@@ -1,11 +1,18 @@
 "use client";
 
-import { Check, Copy, KeyRound, Loader2, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Check, Copy, KeyRound } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
-import { Badge } from "@/components/ui/badge";
+import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import { StatusDot } from "@/components/common/delivery";
+import { EmptyState } from "@/components/common/empty-state";
+import { PageHeader } from "@/components/common/page-header";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/components/ui/toast-provider";
 
 type ApiKey = {
@@ -21,7 +28,7 @@ type CreatedApiKey = ApiKey & { token: string };
 
 function formatDate(value: string | null) {
   if (!value) return "Never";
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+  return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 }
 
 export default function ApiKeysManager() {
@@ -81,8 +88,6 @@ export default function ApiKeysManager() {
   }
 
   async function revokeKey(id: string) {
-    if (!window.confirm("Revoke this API key? Any integration using it will stop authenticating.")) return;
-
     setRevokingId(id);
     try {
       const response = await fetch(`/api/v1/api-keys/${id}`, { method: "DELETE" });
@@ -106,96 +111,36 @@ export default function ApiKeysManager() {
   }
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <p className="text-sm font-medium text-muted-foreground">Developer</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight">API keys</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Create workspace credentials for n8n and other integrations to access the current OmniSocial workspace.
-          </p>
-        </div>
-        <form onSubmit={createKey} className="flex w-full gap-2 sm:w-auto">
-          <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Key name" maxLength={80} aria-label="API key name" className="sm:w-52" />
-          <Button type="submit" disabled={creating || !name.trim()}>
-            {creating ? <Loader2 className="animate-spin" /> : <Plus />}
-            Create key
-          </Button>
-        </form>
-      </div>
+    <div className="space-y-6">
+      <PageHeader title="API keys" description={<>Let n8n or your own code post through OmniSocial. Send the key as <code className="font-mono text-[0.8125rem]">Authorization: Bearer KEY</code>.</>}>
+        <form onSubmit={createKey} className="flex gap-2"><Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Key name" maxLength={80} aria-label="Name for the new key" className="w-44 bg-card" /><Button type="submit" disabled={creating || !name.trim()}>{creating && <Spinner />}Create key</Button></form>
+      </PageHeader>
 
-      {createdToken ? (
-        <div className="rounded-2xl border border-amber-300/60 bg-amber-50/70 p-5 dark:border-amber-500/30 dark:bg-amber-950/20">
-          <div className="flex items-start gap-3">
-            <KeyRound className="mt-0.5 h-5 w-5 shrink-0" />
-            <div className="min-w-0 flex-1">
-              <h2 className="font-semibold">Copy your new API key now</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                This is the only time the full token will be shown. Store it securely before leaving this page.
-              </p>
-              <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-                <Input readOnly value={createdToken.token} aria-label="New API key token" className="font-mono text-xs" />
-                <Button type="button" variant="outline" onClick={() => void copyToken()}>
-                  {copied ? <Check /> : <Copy />}
-                  {copied ? "Copied" : "Copy"}
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {createdToken && (
+        <Alert className="bg-brand-soft">
+          <KeyRound />
+          <AlertTitle>Copy your new key now</AlertTitle>
+          <AlertDescription className="text-foreground/80">
+            <p>It is shown only once. Keep it somewhere safe.</p>
+            <div className="mt-2 flex w-full max-w-xl gap-2"><Input readOnly value={createdToken.token} aria-label="New API key" className="bg-card font-mono text-xs text-foreground" onFocus={(event) => event.target.select()} /><Button type="button" variant="outline" onClick={() => void copyToken()}>{copied ? <Check /> : <Copy />}{copied ? "Copied" : "Copy"}</Button></div>
+          </AlertDescription>
+        </Alert>
+      )}
 
-      <div className="rounded-2xl border bg-card">
-        <div className="border-b px-6 py-5">
-          <h2 className="font-semibold">Workspace API keys</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Keys are scoped to the current workspace and can be managed by workspace admins.</p>
-        </div>
-
-        {loading ? (
-          <div className="flex items-center justify-center gap-2 px-6 py-12 text-sm text-muted-foreground"><Loader2 className="animate-spin" /> Loading API keys…</div>
-        ) : keys.length === 0 ? (
-          <div className="flex items-start gap-4 px-6 py-10">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted"><KeyRound className="h-5 w-5" /></div>
-            <div>
-              <h3 className="font-semibold">No API keys yet</h3>
-              <p className="mt-1 text-sm leading-6 text-muted-foreground">Create a key above to authenticate n8n or another integration.</p>
-            </div>
-          </div>
-        ) : (
-          <div className="divide-y">
+      {loading ? <Skeleton className="h-40 w-full rounded-xl" /> : keys.length === 0 ? <EmptyState icon={KeyRound} title="No API keys" description="Name a key above to create your first one" /> : (
+        <Card className="gap-0 overflow-hidden py-0">
+          <ul className="divide-y">
             {keys.map((apiKey) => (
-              <div key={apiKey.id} className="flex flex-col gap-4 px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-medium">{apiKey.name}</h3>
-                    {apiKey.revokedAt ? <Badge variant="destructive">Revoked</Badge> : <Badge variant="secondary">Active</Badge>}
-                  </div>
-                  <p className="mt-1 font-mono text-xs text-muted-foreground">{apiKey.tokenPrefix}••••••••</p>
-                  <p className="mt-2 text-xs text-muted-foreground">Created {formatDate(apiKey.createdAt)} · Last used {formatDate(apiKey.lastUsedAt)}</p>
-                </div>
-                {!apiKey.revokedAt ? (
-                  <Button type="button" variant="outline" onClick={() => void revokeKey(apiKey.id)} disabled={revokingId === apiKey.id}>
-                    {revokingId === apiKey.id ? <Loader2 className="animate-spin" /> : <Trash2 />}
-                    Revoke
-                  </Button>
-                ) : null}
-              </div>
+              <li key={apiKey.id} className="flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-3.5">
+                <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{apiKey.name}</p><p className="font-mono text-xs text-muted-foreground">{apiKey.tokenPrefix}…</p></div>
+                <p className="order-last w-full text-sm text-muted-foreground tabular-nums sm:order-none sm:w-auto">{apiKey.lastUsedAt ? `Last used ${formatDate(apiKey.lastUsedAt)}` : "Never used"}</p>
+                <p className="flex w-20 items-center gap-2 text-sm"><StatusDot status={apiKey.revokedAt ? "cancelled" : "published"} />{apiKey.revokedAt ? "Revoked" : "Active"}</p>
+                {apiKey.revokedAt ? <span className="hidden w-20 sm:block" /> : <ConfirmDialog trigger={<Button type="button" variant="ghost" size="sm" disabled={revokingId === apiKey.id} className="w-20">{revokingId === apiKey.id && <Spinner />}Revoke</Button>} title={`Revoke ${apiKey.name}?`} description="Anything that uses this key stops working straight away. You cannot turn it back on." confirmLabel="Revoke key" destructive onConfirm={() => void revokeKey(apiKey.id)} />}
+              </li>
             ))}
-          </div>
-        )}
-      </div>
-
-      <div className="rounded-2xl border bg-muted/30 px-6 py-5">
-        <div className="flex items-start gap-3">
-          <RotateCcw className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
-          <div>
-            <h3 className="font-medium">Using your API key</h3>
-            <p className="mt-1 text-sm leading-6 text-muted-foreground">
-              Send it as <code className="rounded bg-muted px-1 py-0.5">Authorization: Bearer &lt;your-key&gt;</code>. The API resolves the key to its workspace and calling profile. Provider credentials are never exposed.
-            </p>
-          </div>
-        </div>
-      </div>
+          </ul>
+        </Card>
+      )}
     </div>
   );
 }

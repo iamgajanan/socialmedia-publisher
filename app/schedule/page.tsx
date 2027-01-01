@@ -1,82 +1,92 @@
 import Link from "next/link";
-import { CalendarClock, ChevronLeft, ChevronRight, Clock3 } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, CircleAlert } from "lucide-react";
 import { redirect } from "next/navigation";
 
-import { RescheduleForm } from "@/components/schedule/reschedule-form";
-import { Badge } from "@/components/ui/badge";
+import { DeliveryTrail, StatusDot, statusLabel } from "@/components/common/delivery";
+import { EmptyState } from "@/components/common/empty-state";
+import { PageHeader } from "@/components/common/page-header";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
+import { loadCalendarPosts, type CalendarPost } from "@/lib/posts/deliveries";
+import { addDays, dayKey, formatDay, formatTime, monthDays, parseMonth, shiftMonth, startOfDay } from "@/lib/scheduling/calendar";
+import { normalizeTimeZone } from "@/lib/scheduling/timezone";
 import { createClient } from "@/lib/supabase/server";
-
-function formatDate(value: string, timeZone: string) {
-  return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone }).format(new Date(value));
-}
-
-function pageHref(page: number) {
-  return page > 1 ? `/schedule?page=${page}` : "/schedule";
-}
+import { cn } from "@/lib/utils";
 
 export const instant = false;
+export const metadata = { title: "Calendar | OmniSocial" };
 
-export default async function SchedulePage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const MAX_PER_DAY = 3;
+
+export default async function SchedulePage({ searchParams }: { searchParams: Promise<{ month?: string; day?: string }> }) {
   const supabase = await createClient();
   const { data: claims, error: claimsError } = await supabase.auth.getClaims();
   if (claimsError || !claims?.claims?.sub) redirect("/auth/login");
 
   const userId = String(claims.claims.sub);
   const params = await searchParams;
-  const requestedPage = Number.parseInt(params.page ?? "1", 10);
-  const page = Number.isFinite(requestedPage) && requestedPage > 0 ? requestedPage : 1;
-  const pageSize = 20;
-  const offset = (page - 1) * pageSize;
-  const [{ data: profile }, { data: posts, error, count }] = await Promise.all([
-    supabase.from("socialmedia_profiles").select("timezone").eq("id", userId).maybeSingle(),
-    supabase.from("socialmedia_posts").select("id, content, scheduled_at, created_at", { count: "exact" }).eq("profile_id", userId).eq("status", "scheduled").not("scheduled_at", "is", null).order("scheduled_at", { ascending: true }).order("id", { ascending: true }).range(offset, offset + pageSize - 1),
-  ]);
-
-  const timezone = profile?.timezone || "Asia/Kolkata";
-  const totalPages = Math.max(1, Math.ceil((count ?? 0) / pageSize));
-  const currentPage = Math.min(page, totalPages);
+  const { data: profile } = await supabase.from("socialmedia_profiles").select("timezone").eq("id", userId).maybeSingle();
+  const timeZone = normalizeTimeZone(profile?.timezone);
+  const today = dayKey(new Date(), timeZone);
+  const month = parseMonth(params.month, today);
+  const days = monthDays(month);
+  const posts = await loadCalendarPosts(supabase, userId, startOfDay(days[0], timeZone), startOfDay(addDays(days[days.length - 1], 1), timeZone)).catch(() => null);
+  const byDay = new Map<string, CalendarPost[]>();
+  for (const post of posts ?? []) {
+    const key = dayKey(post.at, timeZone);
+    byDay.set(key, [...(byDay.get(key) ?? []), post]);
+  }
+  const openDay = days.includes(params.day ?? "") ? params.day! : null;
+  const inMonth = [...byDay.entries()].filter(([day]) => day.startsWith(month));
 
   return (
-    <div className="space-y-8">
-      <section>
-        <Badge variant="secondary"><CalendarClock className="mr-1.5 size-3.5" />Scheduling</Badge>
-        <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Scheduled posts</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Review upcoming posts and move them to a new time without changing their destinations or idempotency keys.</p>
-      </section>
+    <div className="space-y-6">
+      <PageHeader title={formatDay(`${month}-01`, { month: "long", year: "numeric" })} description={`Scheduled and published posts, shown in ${timeZone.replace(/_/g, " ")} time`}>
+        {month !== today.slice(0, 7) && <Button asChild variant="ghost" size="sm"><Link href="/schedule">Today</Link></Button>}
+        <Button asChild variant="outline" size="icon-sm"><Link href={`/schedule?month=${shiftMonth(month, -1)}`} aria-label="Previous month"><ChevronLeft /></Link></Button>
+        <Button asChild variant="outline" size="icon-sm"><Link href={`/schedule?month=${shiftMonth(month, 1)}`} aria-label="Next month"><ChevronRight /></Link></Button>
+      </PageHeader>
 
-      {error ? (
-        <Card><CardContent className="p-6 text-sm text-destructive">Scheduled posts could not be loaded.</CardContent></Card>
-      ) : posts && posts.length > 0 ? (
+      {posts === null ? <EmptyState icon={CircleAlert} title="The calendar could not be loaded" description="Refresh the page to try again" /> : (
         <>
-          <div className="grid gap-4">
-            {posts.map((post) => (
-              <Card key={post.id} className="shadow-sm">
-                <CardHeader>
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="min-w-0">
-                      <CardTitle className="line-clamp-2 text-base">{post.content?.trim() || "Untitled post"}</CardTitle>
-                      <CardDescription className="mt-1 flex items-center gap-1.5"><Clock3 className="size-3.5" />{formatDate(post.scheduled_at!, timezone)}</CardDescription>
+          <Card className="hidden gap-0 overflow-hidden py-0 md:block">
+            <div className="grid grid-cols-7 border-b text-sm text-muted-foreground">{WEEKDAYS.map((name) => <div key={name} className="px-3 py-2.5">{name}</div>)}</div>
+            <ol className="-mr-px -mb-px grid grid-cols-7">
+              {days.map((day) => {
+                const dayPosts = byDay.get(day) ?? [];
+                const shown = openDay === day ? dayPosts : dayPosts.slice(0, MAX_PER_DAY);
+                const outside = !day.startsWith(month);
+                return (
+                  <li key={day} className={cn("min-h-32 min-w-0 border-r border-b p-2", outside && "bg-muted/50")}>
+                    <span className={cn("inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1 text-sm tabular-nums", day === today ? "bg-primary font-medium text-primary-foreground" : outside && "text-muted-foreground")}><span className="sr-only">{formatDay(day, { weekday: "long", month: "long" })} </span>{Number(day.slice(8))}</span>
+                    <div className="mt-1 space-y-1">
+                      {shown.map((post) => (
+                        <Link key={post.id} href={`/post-history/${post.id}`} title={`${post.content.slice(0, 140)} (${statusLabel(post.status)})`} className="flex min-w-0 items-center gap-1.5 rounded-md bg-muted px-1.5 py-1 text-xs transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
+                          <StatusDot status={post.status} /><span className="shrink-0 text-muted-foreground tabular-nums">{formatTime(post.at, timeZone)}</span><span className="truncate">{post.content}</span>
+                        </Link>
+                      ))}
+                      {dayPosts.length > shown.length && <Link href={`/schedule?month=${month}&day=${day}`} scroll={false} className="block px-1.5 text-xs text-muted-foreground underline-offset-4 hover:underline">{dayPosts.length - shown.length} more</Link>}
                     </div>
-                    <Badge variant="outline">{timezone}</Badge>
-                  </div>
-                </CardHeader>
-                <CardContent><RescheduleForm postId={post.id} scheduledAt={post.scheduled_at!} timezone={timezone} /></CardContent>
-              </Card>
+                  </li>
+                );
+              })}
+            </ol>
+          </Card>
+
+          <div className="space-y-5 md:hidden">
+            {inMonth.map(([day, dayPosts]) => (
+              <section key={day}>
+                <h2 className={cn("mb-2 text-sm", day === today ? "font-medium" : "text-muted-foreground")}>{day === today ? "Today, " : ""}{formatDay(day, { weekday: "long", day: "numeric", month: "long" })}</h2>
+                <ul className="divide-y rounded-xl border bg-card">
+                  {dayPosts.map((post) => <li key={post.id}><Link href={`/post-history/${post.id}`} className="block p-4"><span className="flex items-center gap-2 text-xs text-muted-foreground tabular-nums"><StatusDot status={post.status} />{formatTime(post.at, timeZone)}, {statusLabel(post.status).toLowerCase()}</span><span className="mt-1.5 line-clamp-2 text-sm leading-5">{post.content}</span><DeliveryTrail deliveries={post.deliveries} className="mt-3" /></Link></li>)}
+                </ul>
+              </section>
             ))}
+            {!inMonth.length && <EmptyState icon={CalendarDays} title="Nothing this month" description="Schedule a post and it appears on its day"><Button asChild><Link href="/create-post">Write a post</Link></Button></EmptyState>}
           </div>
-          {totalPages > 1 && <div className="flex items-center justify-between rounded-2xl border bg-muted/20 p-3"><Button asChild variant="outline" size="sm" disabled={currentPage <= 1}><Link href={pageHref(currentPage - 1)} aria-disabled={currentPage <= 1}><ChevronLeft />Previous</Link></Button><span className="text-xs text-muted-foreground">Page {currentPage} of {totalPages} · {count ?? 0} scheduled</span><Button asChild variant="outline" size="sm" disabled={currentPage >= totalPages}><Link href={pageHref(currentPage + 1)} aria-disabled={currentPage >= totalPages}>Next<ChevronRight /></Link></Button></div>}
+          <p className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">{["scheduled", "publishing", "published", "failed"].map((status) => <span key={status} className="flex items-center gap-2"><StatusDot status={status} />{statusLabel(status)}</span>)}</p>
         </>
-      ) : (
-        <Card className="border-dashed">
-          <CardContent className="flex flex-col items-center justify-center px-6 py-16 text-center">
-            <div className="flex size-14 items-center justify-center rounded-2xl bg-muted"><CalendarClock className="size-6" /></div>
-            <h2 className="mt-5 text-xl font-semibold">Nothing scheduled</h2>
-            <p className="mt-2 max-w-md text-sm leading-6 text-muted-foreground">Schedule a post from the composer and it will appear here for quick rescheduling.</p>
-            <Button asChild className="mt-6"><Link href="/create-post"><CalendarClock />Schedule a post</Link></Button>
-          </CardContent>
-        </Card>
       )}
     </div>
   );

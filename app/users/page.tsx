@@ -1,27 +1,67 @@
 import Link from "next/link";
-import { UserRound, Plus, ShieldCheck, Trash2, Link2 } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
+import { PageHeader } from "@/components/common/page-header";
+import { PlatformIcon } from "@/components/common/platform-icon";
+import { CreateUserForm } from "@/components/users/create-user-form";
+import { UserRowActions } from "@/components/users/user-row-actions";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
+import { isPlatformAvailable } from "@/lib/social/availability";
+import { platformName } from "@/lib/social/platforms";
 import { requireWorkspaceAdmin } from "@/lib/workspace/server";
 import { createPublishingUser, deletePublishingUser, renamePublishingUser } from "./actions";
-import { CreateUserForm } from "@/components/users/create-user-form";
 
 export const instant = false;
+export const metadata = { title: "Publishing users | OmniSocial" };
 
 export default async function UsersPage() {
   const context = await requireWorkspaceAdmin();
-  const { data: users, error } = await context.supabase.from("socialmedia_users").select("id, name, avatar_url, created_at").eq("workspace_id", context.workspace.id).order("created_at", { ascending: true });
+  const [{ data: users, error }, { data: accounts }] = await Promise.all([
+    context.supabase.from("socialmedia_users").select("id, name, created_at").eq("workspace_id", context.workspace.id).order("created_at", { ascending: true }),
+    context.supabase.from("socialmedia_social_accounts").select("id, platform, socialmedia_user_id").eq("profile_id", context.profileId),
+  ]);
   if (error) throw new Error(error.message);
-  const userCount = users?.length ?? 0;
-  const percent = Math.min(100, Math.round((userCount / context.plan.max_users) * 100));
+  const count = users?.length ?? 0;
+  const limit = context.plan.max_users;
 
-  return <div className="space-y-8">
-    <section className="max-w-3xl"><Badge variant="secondary" className="rounded-full">Publishing users</Badge><h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Users</h1><p className="mt-3 text-sm leading-6 text-muted-foreground sm:text-base">Create simple publishing profiles inside your workspace. One login can manage multiple users, and each user can connect one account per supported platform.</p></section>
-    <Card className="border-primary/15 bg-primary/[0.03] shadow-sm"><CardContent className="grid gap-5 p-5 sm:grid-cols-[1fr_auto] sm:items-center"><div><div className="flex items-center justify-between gap-3 text-sm"><span className="font-medium">User capacity</span><span className="text-muted-foreground">{userCount}/{context.plan.max_users}</span></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${percent}%` }} /></div><p className="mt-2 text-xs text-muted-foreground">{context.plan.name} · {context.plan.max_social_accounts} social accounts · {context.plan.unlimited_publishing ? "Unlimited publishing" : `${context.plan.monthly_post_limit.toLocaleString("en-IN")} posts/month`}</p></div><Badge className="w-fit">₹{context.plan.monthly_price_inr.toLocaleString("en-IN")} / ${context.plan.monthly_price_usd} / month</Badge></CardContent></Card>
-    <Card><CardHeader><CardTitle className="flex items-center gap-2"><Plus className="size-5 text-primary" />Create a user</CardTitle><CardDescription>No email invitation. No second login. Just create a name and connect one account per supported platform.</CardDescription></CardHeader><CardContent><CreateUserForm action={createPublishingUser} /></CardContent></Card>
-    <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{(users ?? []).map((user) => <Card key={user.id} className="overflow-hidden transition hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md"><CardHeader className="pb-3"><div className="flex items-start justify-between gap-3"><div className="flex size-11 items-center justify-center rounded-2xl bg-primary/10 text-primary"><UserRound className="size-5" /></div><Badge variant="outline"><ShieldCheck className="mr-1 size-3.5" />Publishing user</Badge></div><CardTitle className="mt-3">{user.name}</CardTitle><CardDescription>Connect one account per supported social platform to this user.</CardDescription></CardHeader><CardContent className="space-y-4"><Button asChild className="w-full"><Link href={`/connect-accounts?user=${encodeURIComponent(user.id)}`}><Link2 />Connect platforms</Link></Button><form action={renamePublishingUser} className="flex gap-2"><input type="hidden" name="id" value={user.id} /><Input name="name" defaultValue={user.name} aria-label={`Rename ${user.name}`} /><Button type="submit" variant="outline">Save</Button></form><form action={deletePublishingUser}><input type="hidden" name="id" value={user.id} /><Button type="submit" variant="ghost" className="w-full text-destructive hover:text-destructive"><Trash2 />Delete user</Button></form></CardContent></Card>)}</section>
-  </div>;
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Publishing users" description="A publishing user is a person, brand or client you post as. Each one has its own channels, and you manage them all from this login." />
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <Card className="order-2 gap-0 overflow-hidden py-0 xl:order-1">
+          {count ? (
+            <ul className="divide-y">
+              {users!.map((user) => {
+                const platforms = [...new Set((accounts ?? []).filter((account) => account.socialmedia_user_id === user.id && isPlatformAvailable(account.platform)).map((account) => account.platform))];
+                return (
+                  <li key={user.id} className="flex items-center gap-3 px-4 py-3.5 sm:px-5">
+                    <Avatar className="size-10"><AvatarFallback className="text-xs">{user.name.slice(0, 2).toUpperCase()}</AvatarFallback></Avatar>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{user.name}</p>
+                      {platforms.length ? <ul className="mt-1 flex gap-2 text-muted-foreground">{platforms.map((platform) => <li key={platform} title={platformName(platform)}><PlatformIcon platform={platform} className="size-3.5" /><span className="sr-only">{platformName(platform)}</span></li>)}</ul> : <p className="text-sm text-muted-foreground">No channels yet</p>}
+                    </div>
+                    <Button asChild size="sm" variant="outline"><Link href={`/connect-accounts?user=${encodeURIComponent(user.id)}`}>{platforms.length ? "Channels" : "Connect"}</Link></Button>
+                    <UserRowActions user={{ id: user.id, name: user.name }} channelCount={(accounts ?? []).filter((account) => account.socialmedia_user_id === user.id).length} canDelete={count > 1} rename={renamePublishingUser} remove={deletePublishingUser} />
+                  </li>
+                );
+              })}
+            </ul>
+          ) : <p className="p-8 text-center text-sm text-muted-foreground">Add your first publishing user to start connecting channels</p>}
+        </Card>
+
+        <Card className="order-1 xl:order-2">
+          <CardHeader><CardTitle>Add a publishing user</CardTitle></CardHeader>
+          <CardContent className="space-y-5">
+            <CreateUserForm action={createPublishingUser} />
+            <div className="border-t pt-4">
+              <p className="flex justify-between gap-3 text-sm"><span className="text-muted-foreground">Used on {context.plan.name}</span><span className="tabular-nums">{count} of {limit}</span></p>
+              <Progress value={Math.min(100, (count / Math.max(1, limit)) * 100)} aria-label="Publishing users used" className="mt-2 h-1.5" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
 }

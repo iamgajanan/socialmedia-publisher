@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
-import { ArrowLeft, Edit3 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 
 import { PostComposer } from "@/components/create-post/post-composer";
-import { Badge } from "@/components/ui/badge";
+import { PageHeader } from "@/components/common/page-header";
 import { Button } from "@/components/ui/button";
 import { getLoginState } from "@/lib/social/token-lifecycle";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -47,5 +47,11 @@ export default async function EditPostPage({ params }: { params: Promise<{ id: s
    const available=Boolean(isOwned&&file?.name);
    return {path,name:file?.name?.replace(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-/i,"")??(storageName||path.split("/").pop()||path),size:Number(file?.metadata?.size??0),type:String(file?.metadata?.mimetype??""),available};
  });
- return <div className="space-y-6"><div className="flex items-center justify-between gap-3"><Button asChild variant="ghost"><Link href={`/post-history/${id}`}><ArrowLeft/>Back</Link></Button><Badge variant="secondary"><Edit3 className="mr-1.5 size-3.5"/>Edit post</Badge></div><PostComposer accounts={editableAccounts} timezone={profile?.timezone??"Asia/Kolkata"} initialPost={{id:post.id,content:post.content,accountIds,mediaPaths,media,mode:post.status==="scheduled"?"schedule":"draft",scheduledAt:post.scheduled_at}}/></div>;
+ return (
+  <div className="space-y-6">
+   <Button asChild variant="ghost" size="sm" className="-ml-2.5 text-muted-foreground"><Link href={`/post-history/${id}`}><ArrowLeft/>Post</Link></Button>
+   <PageHeader title="Edit post"/>
+   <PostComposer accounts={editableAccounts} timezone={profile?.timezone??"Asia/Kolkata"} initialPost={{id:post.id,content:post.content,accountIds,mediaPaths,media,mode:post.status==="scheduled"?"schedule":"draft",scheduledAt:post.scheduled_at}}/>
+  </div>
+ );
 }

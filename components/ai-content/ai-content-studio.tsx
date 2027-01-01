@@ -1,13 +1,20 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Check, Copy, Loader2, Sparkles } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { useEffect, useState } from "react";
+import { Check, Copy } from "lucide-react";
+
+import { PostStatus } from "@/components/common/delivery";
+import { PlatformIcon } from "@/components/common/platform-icon";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Textarea } from "@/components/ui/textarea";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Spinner } from "@/components/ui/spinner";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { platformName } from "@/lib/social/platforms";
+import { cn } from "@/lib/utils";
 
 const platforms = ["instagram", "linkedin", "facebook", "threads", "youtube"] as const;
 type Variant = { id?: string; platform: string; variation: number; title: string | null; caption: string; hashtags: string[]; cta: string | null; media_recommendations: string[]; validation: { character_count: number; character_limit: number; within_limit: boolean; warnings: string[] }; approval_status?: string };
@@ -25,37 +32,74 @@ export function AiContentStudio() {
   const [copied, setCopied] = useState<string | null>(null);
   const [history, setHistory] = useState<Array<{ id: string; master_content: string; requested_platforms: string[]; model: string; status: string; requires_approval: boolean; approved_at: string | null; created_at: string }>>([]);
 
-  const selectedLabel = useMemo(() => selected.length ? selected.join(", ") : "Select platforms", [selected]);
   async function loadHistory() { const response = await fetch("/api/ai/content", { cache: "no-store" }); const data = await response.json(); if (response.ok) setHistory(data.generations ?? []); }
   useEffect(() => { void loadHistory(); }, []);
 
   function toggle(platform: string) { setSelected((current) => current.includes(platform) ? current.filter((item) => item !== platform) : [...current, platform]); }
   async function generate() {
     setError(""); setVariants([]);
-    if (!masterContent.trim() || !selected.length) { setError("Add master content and select at least one platform."); return; }
+    if (!masterContent.trim() || !selected.length) { setError("Write your message and choose at least one channel."); return; }
     setLoading(true);
     try {
       const response = await fetch("/api/ai/content", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ master_content: masterContent, brand_voice: brandVoice, instructions, platforms: selected, variations, require_approval: approval }) });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Generation failed.");
+      if (!response.ok) throw new Error(data.error || "The assistant could not write this. Try again in a moment.");
       setVariants((data.variants ?? []).map((variant: Variant) => ({ ...variant, approval_status: approval ? "pending" : "approved" }))); void loadHistory();
-    } catch (generationError) { setError(generationError instanceof Error ? generationError.message : "Generation failed."); }
+    } catch (generationError) { setError(generationError instanceof Error ? generationError.message : "The assistant could not write this. Try again in a moment."); }
     finally { setLoading(false); }
   }
   async function copy(value: string, id: string) { await navigator.clipboard.writeText(value); setCopied(id); window.setTimeout(() => setCopied(null), 1500); }
 
-  return <div className="space-y-6">
-    <Card className="overflow-hidden border-primary/10"><CardHeader className="bg-accent/30"><div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground"><Sparkles className="size-5" /></span><div><CardTitle>Platform-aware content engine</CardTitle><p className="mt-1 text-sm text-muted-foreground">Turn one master message into native versions for every destination.</p></div></div></CardHeader><CardContent className="space-y-5 p-5">
-      <div><label className="mb-2 block text-sm font-medium">Master content</label><Textarea value={masterContent} onChange={(event) => setMasterContent(event.target.value)} maxLength={10000} placeholder="Paste the campaign idea, product message, announcement, or source content..." className="min-h-32" /><p className="mt-1 text-right text-xs text-muted-foreground">{masterContent.length}/10,000</p></div>
-      <div className="grid gap-4 lg:grid-cols-2"><div><label className="mb-2 block text-sm font-medium">Brand voice</label><Input value={brandVoice} onChange={(event) => setBrandVoice(event.target.value)} placeholder="e.g. warm, premium, witty, expert" /></div><div><label className="mb-2 block text-sm font-medium">Extra instructions</label><Input value={instructions} onChange={(event) => setInstructions(event.target.value)} placeholder="Facts, CTA, audience, words to avoid..." /></div></div>
-      <div><label className="mb-2 block text-sm font-medium">Destinations</label><div className="flex flex-wrap gap-2">{platforms.map((platform) => <label key={platform} className="flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-sm has-[:checked]:border-primary has-[:checked]:bg-accent"><Checkbox checked={selected.includes(platform)} onCheckedChange={() => toggle(platform)} /><span className="capitalize">{platform}</span></label>)}</div><p className="mt-2 text-xs text-muted-foreground">{selectedLabel}</p></div>
-      <div className="flex flex-col gap-3 rounded-2xl border bg-muted/20 p-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-medium">Variations & approval</p><p className="text-xs text-muted-foreground">Generate up to 3 variants per platform. Require human approval to move generated content into the approval queue.</p></div><div className="flex items-center gap-3"><select value={variations} onChange={(event) => setVariations(Number(event.target.value))} className="h-10 rounded-lg border bg-background px-3 text-sm"><option value={1}>1 variation</option><option value={2}>2 variations</option><option value={3}>3 variations</option></select><label className="flex items-center gap-2 text-sm"><Checkbox checked={approval} onCheckedChange={(value) => setApproval(Boolean(value))} />Require approval</label></div></div>
-      {error ? <p className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p> : null}
-      <Button onClick={generate} disabled={loading || !masterContent.trim() || !selected.length} className="w-full sm:w-auto">{loading ? <><Loader2 className="size-4 animate-spin" />Generating...</> : <><Sparkles className="size-4" />Generate platform versions</>}</Button>
-    </CardContent></Card>
+  const fullText = (variant: Variant) => [variant.title, variant.caption, variant.hashtags.join(" "), variant.cta].filter(Boolean).join("\n\n");
 
-    {variants.length ? <div className="grid gap-4 lg:grid-cols-2">{variants.map((variant) => <Card key={`${variant.platform}-${variant.variation}`}><CardHeader className="flex-row items-start justify-between space-y-0"><div><CardTitle className="text-base capitalize">{variant.platform} · V{variant.variation}</CardTitle><p className="mt-1 text-xs text-muted-foreground">{variant.validation.character_count}/{variant.validation.character_limit} characters</p></div><div className="flex items-center gap-2"><Badge variant={variant.validation.within_limit ? "secondary" : "destructive"}>{variant.validation.within_limit ? "Valid" : "Over limit"}</Badge>{variant.approval_status ? <Badge variant="outline">{variant.approval_status}</Badge> : null}</div></CardHeader><CardContent className="space-y-4"><div className="rounded-xl border bg-background p-4 text-sm whitespace-pre-wrap">{variant.title ? <p className="mb-3 font-semibold">{variant.title}</p> : null}{variant.caption}<div className="mt-3 text-primary">{variant.hashtags.join(" ")}</div>{variant.cta ? <p className="mt-3 font-medium">{variant.cta}</p> : null}</div><div className="flex justify-end"><Button variant="outline" size="sm" onClick={() => copy(`${variant.title ? `${variant.title}\n\n` : ""}${variant.caption}${variant.hashtags.length ? `\n\n${variant.hashtags.join(" ")}` : ""}${variant.cta ? `\n\n${variant.cta}` : ""}`, `${variant.platform}-${variant.variation}`)}>{copied === `${variant.platform}-${variant.variation}` ? <><Check className="size-4" />Copied</> : <><Copy className="size-4" />Copy</>}</Button></div><div><p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Media recommendations</p><ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-muted-foreground">{variant.media_recommendations.map((item) => <li key={item}>{item}</li>)}</ul></div></CardContent></Card>)}</div> : null}
+  return (
+    <div className="space-y-6">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <Card>
+          <CardContent className="space-y-5">
+            <div className="space-y-2"><Label htmlFor="message">What do you want to say?</Label><Textarea id="message" value={masterContent} onChange={(event) => setMasterContent(event.target.value)} maxLength={10000} placeholder="An idea, an announcement or a rough draft" className="min-h-40" /></div>
+            <fieldset><legend className="mb-2 text-sm font-medium">Write it for</legend><div className="flex flex-wrap gap-2">{platforms.map((platform) => { const active = selected.includes(platform); return <button key={platform} type="button" aria-pressed={active} onClick={() => toggle(platform)} className={cn("flex h-9 items-center gap-2 rounded-lg border px-3 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring", active ? "border-foreground/70" : "border-dashed text-muted-foreground hover:bg-muted")}><PlatformIcon platform={platform} />{platformName(platform)}{active && <Check className="size-3.5" />}</button>; })}</div></fieldset>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="space-y-5">
+            <div className="space-y-2"><Label htmlFor="voice">Tone</Label><Input id="voice" value={brandVoice} onChange={(event) => setBrandVoice(event.target.value)} placeholder="Warm and direct" /></div>
+            <div className="space-y-2"><Label htmlFor="instructions">Anything to include or avoid</Label><Input id="instructions" value={instructions} onChange={(event) => setInstructions(event.target.value)} /></div>
+            <div className="space-y-2"><Label htmlFor="versions">Versions for each channel</Label><Select value={String(variations)} onValueChange={(value) => setVariations(Number(value))}><SelectTrigger id="versions" className="w-full"><SelectValue /></SelectTrigger><SelectContent>{[1, 2, 3].map((count) => <SelectItem key={count} value={String(count)}>{count}</SelectItem>)}</SelectContent></Select></div>
+            <div className="flex items-center justify-between gap-4"><Label htmlFor="approval" className="font-normal">Ask for approval first</Label><Switch id="approval" checked={approval} onCheckedChange={setApproval} /></div>
+            <Button onClick={generate} disabled={loading || !masterContent.trim() || !selected.length} className="w-full">{loading && <Spinner />}{loading ? "Writing" : "Write drafts"}</Button>
+            {error && <p role="alert" className="text-sm leading-6 text-destructive">{error}</p>}
+          </CardContent>
+        </Card>
+      </div>
 
-    <Card><CardHeader><CardTitle className="text-base">Recent generations</CardTitle></CardHeader><CardContent>{history.length ? <div className="space-y-2">{history.map((item) => <div key={item.id} className="flex flex-col gap-2 rounded-xl border p-3 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><p className="truncate text-sm font-medium">{item.master_content}</p><p className="mt-1 text-xs text-muted-foreground">{item.requested_platforms.join(", ")} · {item.model}{item.requires_approval ? " · approval required" : ""}</p></div><Badge variant={item.requires_approval && !item.approved_at ? "secondary" : "outline"}>{item.requires_approval && !item.approved_at ? "pending approval" : item.status}</Badge></div>)}</div> : <p className="py-8 text-center text-sm text-muted-foreground">No generations yet.</p>}</CardContent></Card>
-  </div>;
+      {variants.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="text-base font-medium">Drafts</h2>
+          <div className="grid gap-4 lg:grid-cols-2">
+            {variants.map((variant) => {
+              const key = `${variant.platform}-${variant.variation}`;
+              return (
+                <Card key={key} className="gap-4">
+                  <CardHeader><CardTitle className="flex items-center gap-2"><PlatformIcon platform={variant.platform} />{platformName(variant.platform)}{variations > 1 ? `, version ${variant.variation}` : ""}</CardTitle><CardAction><Button variant="outline" size="sm" onClick={() => copy(fullText(variant), key)}>{copied === key ? <Check /> : <Copy />}{copied === key ? "Copied" : "Copy"}</Button></CardAction></CardHeader>
+                  <CardContent>
+                    <p className="text-sm leading-6 whitespace-pre-wrap">{fullText(variant)}</p>
+                    <p className={cn("mt-4 text-xs tabular-nums", variant.validation.within_limit ? "text-muted-foreground" : "text-destructive")}>{variant.validation.character_count.toLocaleString("en-IN")} of {variant.validation.character_limit.toLocaleString("en-IN")} characters{variant.approval_status === "pending" ? ", waiting for approval" : ""}</p>
+                    {variant.media_recommendations.length > 0 && <div className="mt-4 border-t pt-4"><p className="text-sm font-medium">Media ideas</p><ul className="mt-1.5 space-y-1 text-sm text-muted-foreground">{variant.media_recommendations.map((item) => <li key={item}>{item}</li>)}</ul></div>}
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {history.length > 0 && (
+        <Card className="gap-0 py-0">
+          <CardHeader className="flex min-h-14 items-center justify-between gap-3 border-b py-2 *:data-[slot=card-action]:self-center [.border-b]:pb-2"><CardTitle>Earlier drafts</CardTitle></CardHeader>
+          <ul className="divide-y">{history.map((item) => <li key={item.id} className="flex items-center gap-4 px-5 py-3"><span className="min-w-0 flex-1"><span className="block truncate text-sm">{item.master_content}</span><span className="block truncate text-xs text-muted-foreground">{item.requested_platforms.map(platformName).join(", ")}</span></span>{item.requires_approval && !item.approved_at ? <PostStatus status="pending" /> : item.status === "failed" ? <PostStatus status="failed" /> : null}</li>)}</ul>
+        </Card>
+      )}
+    </div>
+  );
 }

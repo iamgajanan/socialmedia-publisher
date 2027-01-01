@@ -1,35 +1,86 @@
 "use client";
 
-import Link from "next/link";
 import { useTransition } from "react";
-import { Building2, ExternalLink, RefreshCw, Unplug } from "lucide-react";
+import { Ellipsis, ExternalLink, RefreshCw, Unplug } from "lucide-react";
+
+import { disconnectAccount, refreshAccount } from "@/app/connect-accounts/actions";
+import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import { StatusDot } from "@/components/common/delivery";
+import { PlatformIcon } from "@/components/common/platform-icon";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { canRenewLogin, getLoginState } from "@/lib/social/token-lifecycle";
+import { Card } from "@/components/ui/card";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { isPlatformAvailable } from "@/lib/social/availability";
 import { formatHandle } from "@/lib/social/handle";
+import { platformName } from "@/lib/social/platforms";
+import { canRenewLogin, getLoginState } from "@/lib/social/token-lifecycle";
 import { connectHref } from "@/lib/social/youtube-connect";
-import { disconnectAccount, refreshAccount } from "@/app/connect-accounts/actions";
 
 export type AccountRow = { id: string; platform: string; account_name: string; username: string | null; avatar_url: string | null; status: "connected" | "disconnected" | "error"; token_expires_at: string | null; provider_account_url: string | null; socialmedia_user_id?: string | null };
 
-const labels: Record<string, { name: string; mark: string }> = {
-  facebook: { name: "Facebook", mark: "f" }, instagram: { name: "Instagram", mark: "◎" }, threads: { name: "Threads", mark: "@" }, linkedin: { name: "LinkedIn", mark: "in" },
-  x: { name: "X", mark: "𝕏" }, youtube: { name: "YouTube", mark: "▶" }, tiktok: { name: "TikTok", mark: "♪" }, pinterest: { name: "Pinterest", mark: "P" },
-};
+function describe(account: AccountRow) {
+  const login = getLoginState(account.platform, account.token_expires_at);
+  const available = isPlatformAvailable(account.platform);
+  const usable = account.status === "connected" && login !== "expired";
+  const expiring = usable && login === "expiring";
+  if (!available) return { available, usable, expiring, dot: "skipped", label: "Paused" };
+  if (!usable) return { available, usable, expiring, dot: "failed", label: login === "expired" ? "Login ran out" : "Needs attention" };
+  if (expiring) return { available, usable, expiring, dot: "scheduled", label: "Login ends soon" };
+  return { available, usable, expiring, dot: "published", label: "Ready" };
+}
 
 export function AccountsManager({ accounts }: { accounts: AccountRow[] }) {
   const [pending, startTransition] = useTransition();
-  const linkedinAccount = accounts.find((account) => account.platform === "linkedin" && account.status === "connected");
-  return <div className="space-y-4">
-    {linkedinAccount?.socialmedia_user_id && <div className="flex flex-col gap-3 rounded-2xl border border-primary/20 bg-primary/[0.03] p-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="flex items-center gap-2 text-sm font-semibold"><Building2 className="size-4" />LinkedIn Company Pages</p><p className="mt-1 text-xs text-muted-foreground">Discover the Company Pages managed by this LinkedIn member and add them as publishing destinations.</p></div><Button asChild size="sm" variant="outline"><Link href={`/api/social/linkedin/organizations?user=${encodeURIComponent(linkedinAccount.socialmedia_user_id)}`}><Building2 />Connect Company Pages</Link></Button></div>}
-    {accounts.map((account) => {
-      const meta = labels[account.platform] ?? { name: account.platform, mark: "•" };
-      const loginState = getLoginState(account.platform, account.token_expires_at); const expired = loginState === "expired"; const expiring = loginState === "expiring"; const usable = account.status === "connected" && !expired; const available = isPlatformAvailable(account.platform); const canRenew = usable && expiring && canRenewLogin(account.platform);
-      return <div key={account.id} className="group flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-4 shadow-sm transition hover:border-foreground/15 sm:flex-row sm:items-center sm:p-5">
-        <div className="flex min-w-0 flex-1 items-center gap-4"><div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-muted text-sm font-bold">{meta.mark}</div><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="font-semibold">{account.account_name}</p><Badge variant={!available ? "outline" : usable ? "secondary" : "destructive"}>{!available ? "Paused" : usable ? "Connected" : expired ? "Expired" : "Needs attention"}</Badge>{account.platform === "linkedin" && account.username && <Badge variant="outline">{account.provider_account_url?.includes("/company/") ? "Company Page" : "Personal"}</Badge>}{usable && expiring && <Badge variant="outline">Expires soon</Badge>}</div><p className="mt-1 text-sm text-muted-foreground">{meta.name}{account.username ? ` · ${formatHandle(account.username)}` : ""}</p></div></div>
-        <div className="flex flex-wrap items-center gap-2">{account.provider_account_url && <Button asChild size="sm" variant="ghost"><Link href={account.provider_account_url} target="_blank" rel="noreferrer"><ExternalLink />View</Link></Button>}{canRenew && <Button size="sm" variant="outline" disabled={pending} onClick={() => startTransition(() => refreshAccount(account.id))}><RefreshCw />Refresh</Button>}{available && !canRenew && (!usable || expiring) && account.socialmedia_user_id && <Button asChild size="sm" variant="outline"><a href={connectHref(account.platform, account.socialmedia_user_id)}><RefreshCw />Reconnect</a></Button>}<Button size="sm" variant="outline" disabled={pending} onClick={() => startTransition(() => disconnectAccount(account.id))}><Unplug />Disconnect</Button></div>
-      </div>;
-    })}
-  </div>;
+  const linkedin = accounts.find((account) => account.platform === "linkedin" && account.status === "connected" && account.socialmedia_user_id);
+
+  return (
+    <Card className="gap-0 overflow-hidden py-0">
+      <ul className="divide-y">
+        {accounts.map((account) => {
+          const state = describe(account);
+          const canRenew = state.usable && state.expiring && canRenewLogin(account.platform);
+          const canReconnect = state.available && !canRenew && (!state.usable || state.expiring) && account.socialmedia_user_id;
+          const kind = account.platform === "linkedin" ? (account.provider_account_url?.includes("/company/") ? " Company Page" : " profile") : "";
+          return (
+            <li key={account.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3.5 sm:px-5">
+              <span className="relative shrink-0">
+                <Avatar className="size-10"><AvatarImage src={account.avatar_url ?? undefined} alt="" /><AvatarFallback className="text-xs">{account.account_name.replace(/^@/, "").slice(0, 2).toUpperCase()}</AvatarFallback></Avatar>
+                <span className="absolute -right-1.5 -bottom-1 flex size-5 items-center justify-center rounded-md border bg-card"><PlatformIcon platform={account.platform} className="size-3" /></span>
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{account.account_name}</p>
+                <p className="truncate text-sm text-muted-foreground">{platformName(account.platform)}{kind}{account.username && formatHandle(account.username) !== account.account_name ? `, ${formatHandle(account.username)}` : ""}</p>
+              </div>
+              <p className="order-last flex w-full items-center gap-2 pl-14 text-sm sm:order-none sm:w-36 sm:pl-0"><StatusDot status={state.dot} />{state.label}</p>
+              <div className="flex items-center justify-end gap-1 sm:min-w-48">
+                {canRenew && <Button size="sm" variant="outline" disabled={pending} onClick={() => startTransition(() => refreshAccount(account.id))}><RefreshCw />Renew</Button>}
+                {canReconnect && <Button asChild size="sm" variant={state.usable ? "outline" : "default"}><a href={connectHref(account.platform, account.socialmedia_user_id!)}>Log in again</a></Button>}
+                {account.provider_account_url && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild><Button size="icon-sm" variant="ghost" aria-label={`More for ${account.account_name}`}><Ellipsis /></Button></DropdownMenuTrigger>
+                    <DropdownMenuContent align="end"><DropdownMenuItem asChild><a href={account.provider_account_url} target="_blank" rel="noreferrer"><ExternalLink />Open on {platformName(account.platform)}</a></DropdownMenuItem></DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+                <ConfirmDialog
+                  trigger={<Button size="icon-sm" variant="ghost" disabled={pending} aria-label={`Disconnect ${account.account_name}`} title="Disconnect"><Unplug /></Button>}
+                  title={`Disconnect ${account.account_name}?`}
+                  description={`OmniSocial deletes this login and its analytics. Posts still waiting for ${platformName(account.platform)} will not go there. Anything already published stays online.`}
+                  confirmLabel="Disconnect"
+                  destructive
+                  onConfirm={() => startTransition(() => disconnectAccount(account.id))}
+                />
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {linkedin && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t bg-muted/50 px-5 py-3">
+          <p className="text-sm text-muted-foreground">Manage a LinkedIn Company Page? Add it as its own channel.</p>
+          <Button asChild size="sm" variant="outline"><a href={`/api/social/linkedin/organizations?user=${encodeURIComponent(linkedin.socialmedia_user_id!)}`}>Find my pages</a></Button>
+        </div>
+      )}
+    </Card>
+  );
 }
