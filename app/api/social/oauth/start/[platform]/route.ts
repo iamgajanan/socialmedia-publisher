@@ -1,3 +1,4 @@
+import { isWorkspaceOwner } from "@/lib/workspace/membership";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { consumeRateLimit, requestFingerprint } from "@/lib/security/rate-limit";
@@ -13,6 +14,8 @@ function createChallenge(verifier: string) { return createHash("sha256").update(
 export async function GET(request: Request, { params }: { params: Promise<{ platform: string }> }) {
   const { platform } = await params; if (!isPlatform(platform) || !isPlatformAvailable(platform)) return NextResponse.redirect(new URL("/connect-accounts?error=unsupported", request.url));
   const supabase = await createClient(); const { data: claims } = await supabase.auth.getClaims(); const userId = claims?.claims?.sub; if (!userId) return NextResponse.redirect(new URL("/auth/login", request.url));
+  if (!(await isWorkspaceOwner(String(userId)))) return NextResponse.redirect(new URL("/dashboard", request.url));
+ 
   if (!(await consumeRateLimit(`oauth-start:user:${String(userId)}`, 10, 600)) || !(await consumeRateLimit(`oauth-start:ip:${await requestFingerprint()}`, 20, 600))) return NextResponse.redirect(new URL(`/connect-accounts?error=rate_limit&platform=${platform}`, request.url));
   const config = getProviderConfig(platform); if (!config) return NextResponse.redirect(new URL(`/connect-accounts?error=setup&platform=${platform}`, request.url));
   const workspaceUserId = new URL(request.url).searchParams.get("user"); const { data: profile } = await supabase.from("socialmedia_profiles").select("workspace_id").eq("id", String(userId)).maybeSingle(); if (!profile?.workspace_id) return NextResponse.redirect(new URL("/users?error=workspace", request.url));

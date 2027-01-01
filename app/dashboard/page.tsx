@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { ArrowRight, Check, CircleAlert, FileText } from "lucide-react";
-import { redirect } from "next/navigation";
 
 import { DeliveryTrail, PostStatus, StatusDot } from "@/components/common/delivery";
 import { EmptyState } from "@/components/common/empty-state";
@@ -13,23 +12,16 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/componen
 import { loadCalendarPosts, loadDeliveries } from "@/lib/posts/deliveries";
 import { addDays, dayKey, formatDay, startOfDay, weekStart } from "@/lib/scheduling/calendar";
 import { formatDateTime } from "@/lib/scheduling/format-date-time";
-import { normalizeTimeZone } from "@/lib/scheduling/timezone";
 import { isPlatformAvailable } from "@/lib/social/availability";
 import { platformName } from "@/lib/social/platforms";
 import { getLoginState } from "@/lib/social/token-lifecycle";
-import { createClient } from "@/lib/supabase/server";
+import { getActor } from "@/lib/workspace/actor";
 
 export const instant = false;
 export const metadata = { title: "Overview | OmniSocial" };
 
 export default async function DashboardPage() {
-  const supabase = await createClient();
-  const { data: claims, error: claimsError } = await supabase.auth.getClaims();
-  if (claimsError || !claims?.claims?.sub) redirect("/auth/login");
-
-  const profileId = String(claims.claims.sub);
-  const { data: profile } = await supabase.from("socialmedia_profiles").select("workspace_id, timezone").eq("id", profileId).maybeSingle();
-  const timeZone = normalizeTimeZone(profile?.timezone);
+  const { supabase, profileId, workspaceId, isOwner, canEdit, timezone: timeZone } = await getActor();
   const now = new Date();
   const today = dayKey(now, timeZone);
   const monday = weekStart(today);
@@ -44,7 +36,7 @@ export default async function DashboardPage() {
     countPosts("published").gte("published_at", monthAgo),
     countPosts("failed"),
     supabase.from("socialmedia_posts").select("id, content, status, scheduled_at, published_at, created_at").eq("profile_id", profileId).order("created_at", { ascending: false }).limit(6),
-    supabase.from("socialmedia_users").select("id", { count: "exact", head: true }).eq("workspace_id", profile?.workspace_id ?? ""),
+    supabase.from("socialmedia_users").select("id", { count: "exact", head: true }).eq("workspace_id", workspaceId),
     loadCalendarPosts(supabase, profileId, startOfDay(monday, timeZone), startOfDay(addDays(monday, 7), timeZone)).catch(() => null),
   ]);
   const hasDataError = week === null || [accounts, drafts, scheduled, published, publishedMonth, failed, recent, users].some((result) => result.error);
@@ -71,11 +63,11 @@ export default async function DashboardPage() {
         <Alert>
           <CircleAlert />
           <AlertTitle>{needsLogin.length === 1 ? `${platformName(needsLogin[0].platform)} needs a new login` : `${needsLogin.length} channels need a new login`}</AlertTitle>
-          <AlertDescription className="flex flex-wrap items-center gap-x-4 gap-y-2"><span>Posts cannot reach {needsLogin.slice(0, 3).map((channel) => channel.account_name).join(", ")}{needsLogin.length > 3 ? ` and ${needsLogin.length - 3} more` : ""} until you connect again.</span><Link href="/connect-accounts" className="font-medium text-foreground underline underline-offset-4">Open accounts</Link></AlertDescription>
+          <AlertDescription className="flex flex-wrap items-center gap-x-4 gap-y-2"><span>Posts cannot reach {needsLogin.slice(0, 3).map((channel) => channel.account_name).join(", ")}{needsLogin.length > 3 ? ` and ${needsLogin.length - 3} more` : ""} until you connect again.</span>{isOwner ? <Link href="/connect-accounts" className="font-medium text-foreground underline underline-offset-4">Open accounts</Link> : <span>Ask the workspace owner to do this.</span>}</AlertDescription>
         </Alert>
       )}
 
-      {!hasDataError && steps.some((step) => !step.done) && (
+      {isOwner && !hasDataError && steps.some((step) => !step.done) && (
         <Card>
           <CardHeader><CardTitle>Get your first post out</CardTitle></CardHeader>
           <CardContent>
@@ -122,11 +114,11 @@ export default async function DashboardPage() {
                 </li>
               ))}
             </ul>
-          ) : <div className="p-5"><EmptyState icon={FileText} title="No posts yet" description="Everything you write shows up here, with the result for each channel"><Button asChild><Link href="/create-post">Write a post</Link></Button></EmptyState></div>}
+          ) : <div className="p-5"><EmptyState icon={FileText} title="No posts yet" description="Everything you write shows up here, with the result for each channel">{canEdit && <Button asChild><Link href="/create-post">Write a post</Link></Button>}</EmptyState></div>}
         </Card>
 
         <Card className="gap-0 self-start py-0">
-          <CardHeader className="flex min-h-14 items-center justify-between gap-3 border-b py-2 *:data-[slot=card-action]:self-center [.border-b]:pb-2"><CardTitle>Channels</CardTitle><CardAction><Button asChild variant="ghost" size="sm"><Link href="/connect-accounts">Manage</Link></Button></CardAction></CardHeader>
+          <CardHeader className="flex min-h-14 items-center justify-between gap-3 border-b py-2 *:data-[slot=card-action]:self-center [.border-b]:pb-2"><CardTitle>Channels</CardTitle>{isOwner && <CardAction><Button asChild variant="ghost" size="sm"><Link href="/connect-accounts">Manage</Link></Button></CardAction>}</CardHeader>
           {channels.length ? (
             <ul className="divide-y">
               {channels.slice(0, 7).map((channel) => (

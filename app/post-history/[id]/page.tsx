@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft, ExternalLink } from "lucide-react";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 
 import { PostStatus } from "@/components/common/delivery";
 import { PageHeader } from "@/components/common/page-header";
@@ -15,24 +15,20 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDateTime } from "@/lib/scheduling/format-date-time";
 import { formatHandle } from "@/lib/social/handle";
 import { platformName } from "@/lib/social/platforms";
-import { createClient } from "@/lib/supabase/server";
+import { getActor } from "@/lib/workspace/actor";
 
 export const instant = false;
 export const metadata = { title: "Post | OmniSocial" };
 
 export default async function PostDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const supabase = await createClient();
-  const { data: claims, error: claimsError } = await supabase.auth.getClaims();
-  if (claimsError || !claims?.claims?.sub) redirect("/auth/login");
-  const userId = String(claims.claims.sub);
+  const { supabase, profileId: userId, canEdit, timezone } = await getActor();
   const { data: post } = await supabase.from("socialmedia_posts").select("id,content,status,scheduled_at,published_at,created_at,updated_at,media_urls").eq("id",id).eq("profile_id",userId).maybeSingle();
   if (!post) notFound();
   const { data: links } = await supabase.from("socialmedia_post_platforms").select("id,status,platform_post_id,error_message,scheduled_at,published_at,social_account_id,retry_count,max_retries,next_retry_at,last_attempt_at,idempotency_key,needs_check,content_override,platform,account_platform,account_label").eq("post_id",id).order("created_at");
   const accountIds=(links??[]).map((x)=>x.social_account_id).filter((x):x is string=>Boolean(x));
   const { data: accounts } = accountIds.length ? await supabase.from("socialmedia_social_accounts").select("id,platform,account_name,username,provider_account_url").in("id",accountIds).eq("profile_id",userId) : {data:[]};
   const accountMap=new Map((accounts??[]).map((a)=>[a.id,a]));
-  const timezone=(await supabase.from("socialmedia_profiles").select("timezone").eq("id",userId).maybeSingle()).data?.timezone ?? "Asia/Kolkata";
   const isPublishing=post.status==="publishing"||(post.status==="scheduled"&&Boolean(post.scheduled_at)&&new Date(post.scheduled_at).getTime()<=Date.now());
   const destinations = links ?? [];
   const times = [
@@ -72,7 +68,7 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
                       </div>
                       {link.content_override && <details className="mt-2 text-sm"><summary className="cursor-pointer text-xs text-muted-foreground">Own text for this channel</summary><p className="mt-1.5 leading-6 break-words whitespace-pre-wrap">{link.content_override}</p></details>}
                       {link.error_message && link.status !== "published" && <p className="mt-2 text-sm leading-5 break-words text-destructive">{link.error_message}</p>}
-                      {link.needs_check && !link.next_retry_at && <DeliveryCheck postId={id} deliveryId={link.id} channel={account?.account_name ?? platformName(platform)} />}
+                      {canEdit && link.needs_check && !link.next_retry_at && <DeliveryCheck postId={id} deliveryId={link.id} channel={account?.account_name ?? platformName(platform)} />}
                       {link.needs_check && link.next_retry_at && <p className="mt-1.5 text-xs text-muted-foreground tabular-nums">Looking on the channel {formatDateTime(link.next_retry_at, timezone)}</p>}
                       {link.next_retry_at && !link.needs_check && <p className="mt-1.5 text-xs text-muted-foreground tabular-nums">Trying again {formatDateTime(link.next_retry_at, timezone)}, attempt {Number(link.retry_count) + 1} of {link.max_retries}</p>}
                       {link.status === "published" && link.published_at && <p className="mt-1.5 text-xs text-muted-foreground tabular-nums">{formatDateTime(link.published_at, timezone)}</p>}
@@ -89,7 +85,7 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
             <CardHeader><CardTitle>Times</CardTitle></CardHeader>
             <CardContent>
               <dl className="space-y-2 text-sm">{times.map(([label, value]) => <div key={label} className="flex justify-between gap-4"><dt className="text-muted-foreground">{label}</dt><dd className="tabular-nums">{formatDateTime(value, timezone)}</dd></div>)}</dl>
-              {post.status === "scheduled" && post.scheduled_at && <div className="mt-5 border-t pt-5"><RescheduleForm postId={post.id} scheduledAt={post.scheduled_at} timezone={timezone} /></div>}
+              {canEdit && post.status === "scheduled" && post.scheduled_at && <div className="mt-5 border-t pt-5"><RescheduleForm postId={post.id} scheduledAt={post.scheduled_at} timezone={timezone} /></div>}
             </CardContent>
           </Card>
         </div>

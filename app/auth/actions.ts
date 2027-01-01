@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { consumeRateLimit, requestFingerprint } from "@/lib/security/rate-limit";
+import { pendingInvitePath } from "@/lib/workspace/invite-cookie";
 import { z } from "zod";
 
 type AuthState = { error: string | null };
@@ -29,7 +30,7 @@ export async function login(_previousState: AuthState, formData: FormData): Prom
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) return { error: error.message };
-  redirect("/dashboard");
+  redirect((await pendingInvitePath()) ?? "/dashboard");
 }
 
 export async function signUp(_previousState: AuthState, formData: FormData): Promise<AuthState> {
@@ -55,7 +56,7 @@ export async function signUp(_previousState: AuthState, formData: FormData): Pro
   });
 
   if (error) return { error: error.message };
-  if (data.session) redirect("/dashboard");
+  if (data.session) redirect((await pendingInvitePath()) ?? "/dashboard");
   redirect("/auth/sign-up-success");
 }
 

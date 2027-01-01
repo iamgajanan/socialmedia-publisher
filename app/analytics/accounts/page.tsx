@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { Link2 } from "lucide-react";
-import { redirect } from "next/navigation";
 
 import { AnalyticsSyncButton } from "@/components/analytics-sync-button";
 import { EmptyState } from "@/components/common/empty-state";
@@ -13,18 +12,13 @@ import { interactionsOf, viewsOf } from "@/lib/analytics/daily";
 import { formatMetric } from "@/lib/analytics/format";
 import { formatDateTime } from "@/lib/scheduling/format-date-time";
 import { platformName } from "@/lib/social/platforms";
-import { createClient } from "@/lib/supabase/server";
+import { getActor } from "@/lib/workspace/actor";
 
 export const instant = false;
 export const metadata = { title: "Account analytics | OmniSocial" };
 
 export default async function AnalyticsAccountsPage() {
-  const supabase = await createClient();
-  const { data: claims } = await supabase.auth.getClaims();
-  if (!claims?.claims?.sub) redirect("/auth/login");
-
-  const profileId = String(claims.claims.sub);
-  const timezone = (await supabase.from("socialmedia_profiles").select("timezone").eq("id", profileId).maybeSingle()).data?.timezone;
+  const { supabase, profileId, canEdit, timezone } = await getActor();
   const { data: connectedAccounts } = await supabase
     .from("socialmedia_social_accounts")
     .select("id,platform,account_name,username,status,avatar_url,provider_account_url,external_account_id")
@@ -57,7 +51,7 @@ export default async function AnalyticsAccountsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Account analytics" description="Followers and reach for each connected account. A dash means the network does not share that number."><AnalyticsSyncButton /></PageHeader>
+      <PageHeader title="Account analytics" description="Followers and reach for each connected account. A dash means the network does not share that number.">{canEdit && <AnalyticsSyncButton />}</PageHeader>
       {uniqueAccounts.length ? (
         <Card className="overflow-hidden py-0">
           <Table>

@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { BarChart3 } from "lucide-react";
-import { redirect } from "next/navigation";
 
 import { AnalyticsSyncButton } from "@/components/analytics-sync-button";
 import { EmptyState } from "@/components/common/empty-state";
@@ -12,7 +11,7 @@ import { viewsOf } from "@/lib/analytics/daily";
 import { formatMetric } from "@/lib/analytics/format";
 import { formatDateTime } from "@/lib/scheduling/format-date-time";
 import { platformName } from "@/lib/social/platforms";
-import { createClient } from "@/lib/supabase/server";
+import { getActor } from "@/lib/workspace/actor";
 
 export const instant = false;
 export const metadata = { title: "Post analytics | OmniSocial" };
@@ -20,12 +19,7 @@ export const metadata = { title: "Post analytics | OmniSocial" };
 const METRICS = ["reach", "likes", "comments", "shares", "clicks"] as const;
 
 export default async function AnalyticsPostsPage() {
-  const supabase = await createClient();
-  const { data: claims } = await supabase.auth.getClaims();
-  if (!claims?.claims?.sub) redirect("/auth/login");
-
-  const profileId = String(claims.claims.sub);
-  const timezone = (await supabase.from("socialmedia_profiles").select("timezone").eq("id", profileId).maybeSingle()).data?.timezone;
+  const { supabase, profileId, canEdit, timezone } = await getActor();
   const { data: snapshots } = await supabase
     .from("socialmedia_post_analytics")
     .select("id,post_id,post_platform_id,platform,platform_post_id,impressions,reach,likes,comments,shares,saves,clicks,video_views,captured_at")
@@ -47,7 +41,7 @@ export default async function AnalyticsPostsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Post analytics" description="The newest numbers for every place a post went. A dash means the network does not share that number."><AnalyticsSyncButton /></PageHeader>
+      <PageHeader title="Post analytics" description="The newest numbers for every place a post went. A dash means the network does not share that number.">{canEdit && <AnalyticsSyncButton />}</PageHeader>
       {rows.length ? (
         <Card className="overflow-hidden py-0">
           <Table>

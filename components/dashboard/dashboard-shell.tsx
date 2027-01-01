@@ -9,7 +9,8 @@ import { logout } from "@/app/auth/actions";
 import { switchWorkspace } from "@/app/workspace/actions";
 import { LogoMark } from "@/components/brand/logo-mark";
 import { CommandMenu } from "@/components/dashboard/command-menu";
-import { isActive, NAV_GROUPS } from "@/components/dashboard/navigation";
+import { AccessProvider, useAccess, type Access } from "@/components/dashboard/access";
+import { isActive, navGroupsFor } from "@/components/dashboard/navigation";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -17,6 +18,7 @@ import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupConte
 import { readableInk } from "@/lib/workspace/readable-ink";
 
 type DashboardShellProps = {
+  access: Access;
   children: React.ReactNode;
   user: { name: string; email: string; avatarUrl: string | null };
   currentWorkspace: { id: string; name: string; logoUrl: string | null; primaryColor: string };
@@ -89,10 +91,11 @@ function AccountMenu({ user }: Pick<DashboardShellProps, "user">) {
 }
 
 function Navigation() {
+  const { isOwner } = useAccess();
   const pathname = usePathname();
   const { setOpenMobile } = useSidebar();
   const close = () => setOpenMobile(false);
-  return NAV_GROUPS.map((group) => (
+  return navGroupsFor(isOwner).map((group) => (
     <SidebarGroup key={group.label} className="py-1.5">
       <SidebarGroupLabel className="font-normal">{group.label}</SidebarGroupLabel>
       <SidebarGroupContent>
@@ -118,10 +121,10 @@ function Navigation() {
   ));
 }
 
-export function DashboardShell({ children, user, currentWorkspace, workspaces }: DashboardShellProps) {
+export function DashboardShell({ children, access, user, currentWorkspace, workspaces }: DashboardShellProps) {
   const pathname = usePathname();
   return (
-    <SidebarProvider>
+    <AccessProvider value={access}><SidebarProvider>
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:shadow-lg">Skip to content</a>
       <Sidebar>
         <SidebarHeader><WorkspaceMenu currentWorkspace={currentWorkspace} workspaces={workspaces} /></SidebarHeader>
@@ -133,11 +136,11 @@ export function DashboardShell({ children, user, currentWorkspace, workspaces }:
           <SidebarTrigger className="-ml-2" />
           <div className="ml-auto flex items-center gap-2">
             <CommandMenu />
-            {pathname !== "/create-post" && <Button asChild size="sm"><Link href="/create-post"><Plus />New post</Link></Button>}
+            {access.canEdit && pathname !== "/create-post" && <Button asChild size="sm"><Link href="/create-post"><Plus />New post</Link></Button>}
           </div>
         </header>
         <div id="main-content" className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">{children}</div>
       </SidebarInset>
-    </SidebarProvider>
+    </SidebarProvider></AccessProvider>
   );
 }

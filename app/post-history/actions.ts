@@ -1,25 +1,17 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { buildIdempotencyKey } from "@/lib/publishing/idempotency";
 import { enqueueNotification } from "@/lib/notifications";
-import { createClient } from "@/lib/supabase/server";
+import { getActor, VIEW_ONLY } from "@/lib/workspace/actor";
 
 const postIdSchema = z.object({ postId: z.string().uuid() });
 
 async function getUser() {
-  const supabase = await createClient();
-  const { data: claims, error } = await supabase.auth.getClaims();
-  const userId = claims?.claims?.sub;
-  if (claimsError(error) || !userId) redirect("/auth/login");
-  return { supabase, userId: String(userId) };
-}
-
-function claimsError(error: unknown) {
-  return Boolean(error);
+  const { supabase, profileId, canEdit } = await getActor();
+  return { supabase, userId: profileId, canEdit };
 }
 
 export type PostActionState = { ok: boolean; message: string; kind?: "success" | "error" | "scheduled" };
@@ -27,7 +19,8 @@ export type PostActionState = { ok: boolean; message: string; kind?: "success" |
 export async function deletePost(_previous: PostActionState, formData: FormData): Promise<PostActionState> {
   const parsed = postIdSchema.safeParse({ postId: formData.get("postId") });
   if (!parsed.success) return { ok: false, message: "Invalid post." };
-  const { supabase, userId } = await getUser();
+  const { supabase, userId, canEdit } = await getUser();
+  if (!canEdit) return { ok: false, message: VIEW_ONLY };
   const { data: post } = await supabase.from("socialmedia_posts").select("id,status").eq("id", parsed.data.postId).eq("profile_id", userId).maybeSingle();
   if (!post) return { ok: false, message: "Post not found." };
   if (post.status === "publishing" || post.status === "published") return { ok: false, message: "Published or currently publishing posts cannot be deleted." };
@@ -42,7 +35,8 @@ export async function deletePost(_previous: PostActionState, formData: FormData)
 export async function duplicatePost(_previous: PostActionState, formData: FormData): Promise<PostActionState> {
   const parsed = postIdSchema.safeParse({ postId: formData.get("postId") });
   if (!parsed.success) return { ok: false, message: "Invalid post." };
-  const { supabase, userId } = await getUser();
+  const { supabase, userId, canEdit } = await getUser();
+  if (!canEdit) return { ok: false, message: VIEW_ONLY };
   const { data: post } = await supabase.from("socialmedia_posts").select("id,content,media_urls,workspace_id,socialmedia_user_id").eq("id", parsed.data.postId).eq("profile_id", userId).maybeSingle();
   if (!post) return { ok: false, message: "Post not found." };
   const { data: links, error: linksError } = await supabase.from("socialmedia_post_platforms").select("social_account_id,content_override").eq("post_id", post.id).not("social_account_id", "is", null);
@@ -77,7 +71,8 @@ export async function duplicatePost(_previous: PostActionState, formData: FormDa
 export async function retryPost(_previous: PostActionState, formData: FormData): Promise<PostActionState> {
   const parsed = postIdSchema.safeParse({ postId: formData.get("postId") });
   if (!parsed.success) return { ok: false, message: "Invalid post." };
-  const { supabase, userId } = await getUser();
+  const { supabase, userId, canEdit } = await getUser();
+  if (!canEdit) return { ok: false, message: VIEW_ONLY };
   const { data: post } = await supabase.from("socialmedia_posts").select("id,status").eq("id", parsed.data.postId).eq("profile_id", userId).maybeSingle();
   if (!post || post.status !== "failed") return { ok: false, message: "Only failed posts can be retried." };
   const { data: failedLinks } = await supabase.from("socialmedia_post_platforms").select("id,status").eq("post_id", post.id).eq("status", "failed").eq("needs_check", false).not("social_account_id", "is", null);
@@ -98,7 +93,8 @@ export async function retryPost(_previous: PostActionState, formData: FormData):
 export async function queuePublishNow(_previous: PostActionState, formData: FormData): Promise<PostActionState> {
   const parsed = postIdSchema.safeParse({ postId: formData.get("postId") });
   if (!parsed.success) return { ok: false, message: "Invalid post." };
-  const { supabase, userId } = await getUser();
+  const { supabase, userId, canEdit } = await getUser();
+  if (!canEdit) return { ok: false, message: VIEW_ONLY };
   const { data: post } = await supabase.from("socialmedia_posts").select("id,status").eq("id", parsed.data.postId).eq("profile_id", userId).maybeSingle();
   if (!post || !["draft", "scheduled"].includes(post.status)) return { ok: false, message: "Only drafts and scheduled posts can be queued." };
   const scheduledAt = new Date(Date.now() + 60_000).toISOString();
@@ -119,7 +115,8 @@ const checkSchema = z.object({ postId: z.string().uuid(), deliveryId: z.string()
 export async function answerDeliveryCheck(_previous: PostActionState, formData: FormData): Promise<PostActionState> {
   const parsed = checkSchema.safeParse({ postId: formData.get("postId"), deliveryId: formData.get("deliveryId"), answer: formData.get("answer") });
   if (!parsed.success) return { ok: false, message: "Invalid post." };
-  const { supabase, userId } = await getUser();
+  const { supabase, userId, canEdit } = await getUser();
+  if (!canEdit) return { ok: false, message: VIEW_ONLY };
   const { postId, deliveryId, answer } = parsed.data;
   const { data: post } = await supabase.from("socialmedia_posts").select("id,status").eq("id", postId).eq("profile_id", userId).maybeSingle();
   if (!post || post.status === "publishing") return { ok: false, message: "This post is being sent right now. Try again in a minute." };

@@ -37,7 +37,7 @@ export async function getApiWorkspaceContext(): Promise<ApiWorkspaceContext> {
 
   const { data: membership, error: membershipError } = await supabase
     .from("socialmedia_workspace_members")
-    .select("id")
+    .select("id, role")
     .eq("workspace_id", workspaceId)
     .eq("profile_id", profileId)
     .eq("status", "active")
@@ -55,6 +55,10 @@ export async function getApiWorkspaceContext(): Promise<ApiWorkspaceContext> {
 
   if (!membership) {
     return { ok: false, status: 403, error: "Active membership in the current workspace is required." };
+  }
+
+  if (membership.role !== "owner") {
+    return { ok: false, status: 403, error: "Only the workspace owner can use this." };
   }
 
   return { ok: true, profileId, workspaceId };
