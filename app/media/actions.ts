@@ -23,8 +23,8 @@ function ownedPath(userId: string, path: string) {
 
 export async function listMedia() {
   const userId = await requireUser();
-  const supabase = await createClient();
-  const { data, error } = await supabase.storage.from(BUCKET).list(userId, { limit: 200, sortBy: { column: "created_at", order: "desc" } });
+  // Uploads through a signed link have no owner, so the signed-in client cannot list them.
+  const { data, error } = await createAdminClient().storage.from(BUCKET).list(userId, { limit: 200, sortBy: { column: "created_at", order: "desc" } });
   if (error) throw new Error("Your media could not be loaded.");
   return (data ?? []).filter((file) => file.id && file.name).map((file) => ({
     path: `${userId}/${file.name}`,
