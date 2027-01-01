@@ -200,6 +200,7 @@ export async function saveDraft(_previous: SaveDraftState, formData: FormData): 
   revalidatePath("/create-post");
   revalidatePath("/dashboard");
   revalidatePath("/post-history");
+  revalidatePath("/schedule");
 
   if (parsed.data.intent === "publish") {
     return { ok: true, kind: "publishing", message: "Publishing started. The result for each account will appear on this page.", postId };

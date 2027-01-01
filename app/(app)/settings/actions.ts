@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
@@ -8,6 +9,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { isWorkspaceOwner } from "@/lib/workspace/membership";
 import { isLeakedPassword, LEAKED_PASSWORD } from "@/lib/security/leaked-password";
+import { deleteUserFiles } from "@/lib/media/delete-user-files";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
 
 type SettingsState = { error: string | null; success: string | null };
@@ -27,7 +29,9 @@ export async function updateProfile(_previous: SettingsState, formData: FormData
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid name.", success: null };
   const { supabase, userId } = await requireUser();
   const { error } = await supabase.from("socialmedia_profiles").update({ display_name: parsed.data.displayName }).eq("id", userId);
-  return error ? { error: error.message, success: null } : { error: null, success: "Profile updated successfully." };
+  if (error) return { error: error.message, success: null };
+  revalidatePath("/", "layout");
+  return { error: null, success: "Profile updated successfully." };
 }
 
 export async function updateWorkspace(_previous: SettingsState, formData: FormData): Promise<SettingsState> {
@@ -57,6 +61,7 @@ export async function updateWorkspace(_previous: SettingsState, formData: FormDa
   }).eq("id", profile.workspace_id);
   if (workspaceError) return { error: workspaceError.message, success: null };
 
+  revalidatePath("/", "layout");
   return { error: null, success: "Workspace preferences saved." };
 }
 
@@ -90,6 +95,8 @@ export async function deleteAccount(_previous: SettingsState, formData: FormData
   await revokeYoutubeAccess(admin, youtubeAccounts ?? []);
   const { error } = await admin.auth.admin.deleteUser(userId);
   if (error) return { error: error.message, success: null };
+  // The account is gone. Files that cannot be removed now must not turn that into an error.
+  await deleteUserFiles(admin, userId).catch((error) => console.error("account_files_not_deleted", { userId, message: error instanceof Error ? error.message : "Unknown error" }));
   await supabase.auth.signOut({ scope: "local" });
   redirect("/");
 }

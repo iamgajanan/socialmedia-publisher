@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect } from "react";
 
-import { reschedulePost, type RescheduleState } from "@/app/schedule/actions";
+import { reschedulePost, type RescheduleState } from "@/app/(app)/schedule/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";

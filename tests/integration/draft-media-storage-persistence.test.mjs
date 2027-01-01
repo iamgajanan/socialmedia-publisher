@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-const editPage = readFileSync("app/post-history/[id]/edit/page.tsx", "utf8");
+const editPage = readFileSync("app/(app)/post-history/[id]/edit/page.tsx", "utf8");
 
 test("draft media metadata is read with admin Storage access only after the post is profile-scoped", () => {
   assert.match(editPage, /\.eq\("profile_id",userId\)/);

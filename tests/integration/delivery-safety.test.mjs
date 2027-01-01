@@ -20,9 +20,9 @@ test("nothing that may be online is sent again without the person's answer", () 
   const worker = read("lib/publishing/worker.ts");
   const requeue = worker.slice(worker.indexOf("async function requeueDueRetries"), worker.indexOf("async function savePublished"));
   assert.match(requeue, /\.eq\("needs_check", false\)/);
-  const retry = read("app/post-history/actions.ts").split("export async function retryPost")[1].split("export async function")[0];
+  const retry = read("app/(app)/post-history/actions.ts").split("export async function retryPost")[1].split("export async function")[0];
   assert.equal(retry.match(/\.eq\("needs_check", false\)/g)?.length, 2);
-  assert.match(read("app/create-post/actions.ts"), /\.delete\(\)\.eq\("post_id", postId\)\.neq\("status", "published"\)\.eq\("needs_check", false\)/);
+  assert.match(read("app/(app)/create-post/actions.ts"), /\.delete\(\)\.eq\("post_id", postId\)\.neq\("status", "published"\)\.eq\("needs_check", false\)/);
 });
 
 test("the wake-up functions stay private", () => {
@@ -33,6 +33,6 @@ test("the wake-up functions stay private", () => {
 });
 
 test("the media library lists uploads that have no owner, only from the user's own folder", () => {
-  assert.match(read("app/media/page.tsx"), /createAdminClient\(\)\.storage\.from\("social-media-assets"\)\.list\(userId,/);
-  assert.match(read("app/media/actions.ts"), /createAdminClient\(\)\.storage\.from\(BUCKET\)\.list\(userId,/);
+  assert.match(read("app/(app)/media/page.tsx"), /createAdminClient\(\)\.storage\.from\("social-media-assets"\)\.list\(userId,/);
+  assert.match(read("app/(app)/media/actions.ts"), /createAdminClient\(\)\.storage\.from\(BUCKET\)\.list\(userId,/);
 });

@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { FileText, ImageOff } from "lucide-react";
 
-import { createMediaPreviewUrl } from "@/app/media/actions";
 import { Skeleton } from "@/components/ui/skeleton";
+import { getPreviewUrl } from "@/lib/media/preview-urls";
 import { mediaTypeFromPath } from "@/lib/publishing/media-capabilities";
 import { cn } from "@/lib/utils";
 
@@ -18,7 +18,7 @@ export function PrivateMedia({ path, type, alt = "", controls = false, className
   useEffect(() => {
     if (isDocument) return;
     let active = true;
-    createMediaPreviewUrl(path).then((result) => { if (active) setUrl(result.signedUrl); }).catch(() => { if (active) setFailed(true); });
+    getPreviewUrl(path).then((link) => { if (active) setUrl(link); }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
   }, [path, isDocument]);
 
@@ -27,7 +27,7 @@ export function PrivateMedia({ path, type, alt = "", controls = false, className
   if (!url) return <Skeleton className={cn("rounded-none", className)} />;
   if (mediaType.startsWith("video/")) return <video src={url} muted={!controls} controls={controls} playsInline preload="metadata" className={className} />;
   // eslint-disable-next-line @next/next/no-img-element -- signed links expire, so they cannot be optimised or cached
-  return <img src={url} alt={alt} onError={() => setFailed(true)} className={className} />;
+  return <img src={url} alt={alt} loading="lazy" decoding="async" onError={() => setFailed(true)} className={className} />;
 }
 
 export function MediaStrip({ paths, className }: { paths: string[]; className?: string }) {

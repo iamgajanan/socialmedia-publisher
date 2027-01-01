@@ -4,9 +4,8 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 
 import { normalizeTimeZone } from "@/lib/scheduling/timezone";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
-import { getActiveMembership } from "./membership";
+import { getSession } from "@/lib/supabase/session";
+import { loadMemberships } from "./membership";
 
 export const VIEW_ONLY = "You can look at this workspace, but not change it. Ask its owner for editing access.";
 
@@ -15,20 +14,19 @@ export const VIEW_ONLY = "You can look at this workspace, but not change it. Ask
  * workspace owner, so `profileId` is the owner's id, also for team members.
  */
 export const getActor = cache(async () => {
-  const supabase = await createClient();
-  const { data: claims, error } = await supabase.auth.getClaims();
-  if (error || !claims?.claims?.sub) redirect("/auth/login");
-  const userId = String(claims.claims.sub);
-  const membership = await getActiveMembership(userId);
-  if (!membership) throw new Error("Your workspace has not been initialized yet.");
-  const { data: owner } = await createAdminClient().from("socialmedia_profiles").select("timezone").eq("id", membership.ownerId).maybeSingle();
+  const { supabase, userId } = await getSession();
+  if (!userId) redirect("/auth/login");
+  const { profile, active } = await loadMemberships(userId);
+  if (!active) throw new Error("Your workspace has not been initialized yet.");
+  const workspace = active.socialmedia_workspaces;
+  const isOwner = workspace.owner_profile_id === userId;
   return {
     supabase,
     userId,
-    profileId: membership.ownerId,
-    workspaceId: membership.workspaceId,
-    isOwner: membership.ownerId === userId,
-    canEdit: membership.role !== "viewer",
-    timezone: normalizeTimeZone(owner?.timezone),
+    profileId: workspace.owner_profile_id,
+    workspaceId: active.workspace_id,
+    isOwner,
+    canEdit: active.role !== "viewer",
+    timezone: normalizeTimeZone(isOwner ? profile?.timezone : workspace.timezone),
   };
 });

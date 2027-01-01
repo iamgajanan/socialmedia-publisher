@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   cacheComponents: true,
   poweredByHeader: false,
+  // Going back to a screen within 30 seconds shows it at once. Saving anything clears this.
+  experimental: { staleTimes: { dynamic: 30 } },
   async headers() {
     return [{
       source: "/(.*)",

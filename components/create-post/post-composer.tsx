@@ -4,7 +4,7 @@ import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Send } from "lucide-react";
 
-import { saveDraft, type SaveDraftState } from "@/app/create-post/actions";
+import { saveDraft, type SaveDraftState } from "@/app/(app)/create-post/actions";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { PlatformIcon } from "@/components/common/platform-icon";
 import { MediaUploader, type UploadedMedia } from "@/components/create-post/media-uploader";

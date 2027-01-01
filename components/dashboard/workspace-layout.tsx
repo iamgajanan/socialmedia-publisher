@@ -1,9 +1,7 @@
 import { Suspense } from "react";
-import { redirect } from "next/navigation";
 
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { Skeleton } from "@/components/ui/skeleton";
-import { createClient } from "@/lib/supabase/server";
 import { getCurrentWorkspace } from "@/lib/workspace/server";
 
 export default function WorkspaceLayout({
@@ -32,47 +30,16 @@ function LayoutFallback() {
 async function WorkspaceContent({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.getClaims();
-  if (error || !data?.claims?.sub) redirect("/auth/login");
-
-  const userId = String(data.claims.sub);
   const context = await getCurrentWorkspace();
-  const { data: profile } = await supabase
-    .from("socialmedia_profiles")
-    .select("display_name, avatar_url")
-    .eq("id", userId)
-    .maybeSingle();
-
-  const { data: memberships, error: membershipsError } = await supabase
-    .from("socialmedia_workspace_members")
-    .select("workspace_id, role, socialmedia_workspaces(id, name)")
-    .eq("profile_id", userId)
-    .eq("status", "active");
-
-  if (membershipsError) throw new Error(membershipsError.message);
-
-  const workspaces = (memberships ?? [])
-    .map((membership) => {
-      const workspace = Array.isArray(membership.socialmedia_workspaces)
-        ? membership.socialmedia_workspaces[0]
-        : membership.socialmedia_workspaces;
-      return workspace
-        ? { id: String(workspace.id), name: String(workspace.name), role: String(membership.role) }
-        : null;
-    })
-    .filter((workspace): workspace is { id: string; name: string; role: string } => workspace !== null);
-
-  const email =
-    typeof data.claims.email === "string" ? data.claims.email : "Account";
+  const email = context.email ?? "Account";
 
   return (
     <DashboardShell
-      access={{ isOwner: context.workspace.owner_profile_id === userId, canEdit: context.membership.role !== "viewer" }}
+      access={{ isOwner: context.workspace.owner_profile_id === context.profileId, canEdit: context.membership.role !== "viewer" }}
       user={{
         email,
-        name: profile?.display_name ?? email.split("@")[0] ?? "Creator",
-        avatarUrl: profile?.avatar_url ?? null,
+        name: context.profileName || email.split("@")[0],
+        avatarUrl: context.avatarUrl,
       }}
       currentWorkspace={{
         id: context.workspace.id,
@@ -80,7 +47,7 @@ async function WorkspaceContent({
         logoUrl: context.workspace.logo_url,
         primaryColor: context.workspace.primary_color,
       }}
-      workspaces={workspaces}
+      workspaces={context.workspaces}
     >
       {children}
     </DashboardShell>

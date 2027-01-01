@@ -12,7 +12,7 @@ test("actions that cannot be undone ask first", () => {
 });
 
 test("a publishing user with connected channels cannot be deleted", () => {
-  const actions = read("app/users/actions.ts");
+  const actions = read("app/(app)/users/actions.ts");
   assert.ok(actions.indexOf("if (accountCount)") > 0);
   assert.ok(actions.indexOf("if (accountCount)") < actions.indexOf('.from("socialmedia_users").delete()'));
 });

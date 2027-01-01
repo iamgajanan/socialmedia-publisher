@@ -7,14 +7,13 @@ type Client = Awaited<ReturnType<typeof createClient>>;
 export async function loadDeliveries(supabase: Client, profileId: string, postIds: string[]) {
   const byPost = new Map<string, Delivery[]>();
   if (!postIds.length) return byPost;
-  const { data: links } = await supabase.from("socialmedia_post_platforms").select("post_id,status,needs_check,social_account_id,platform,account_platform,account_label").in("post_id", postIds);
-  const accountIds = [...new Set((links ?? []).map((link) => link.social_account_id).filter((id): id is string => Boolean(id)))];
-  const { data: accounts } = accountIds.length
-    ? await supabase.from("socialmedia_social_accounts").select("id,platform,account_name").in("id", accountIds).eq("profile_id", profileId)
-    : { data: [] };
-  const accountById = new Map((accounts ?? []).map((account) => [account.id, account]));
+  const { data: links } = await supabase
+    .from("socialmedia_post_platforms")
+    .select("post_id,status,needs_check,platform,account_platform,account_label,socialmedia_social_accounts(platform,account_name,profile_id)")
+    .in("post_id", postIds);
   for (const link of links ?? []) {
-    const account = accountById.get(link.social_account_id);
+    const joined = link.socialmedia_social_accounts as unknown as { platform: string; account_name: string; profile_id: string } | null;
+    const account = joined?.profile_id === profileId ? joined : null;
     const delivery = { platform: account?.platform ?? link.platform ?? link.account_platform ?? null, status: link.needs_check ? "unconfirmed" : link.status, account: account?.account_name ?? link.account_label ?? null };
     byPost.set(link.post_id, [...(byPost.get(link.post_id) ?? []), delivery]);
   }

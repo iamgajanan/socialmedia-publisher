@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useState } from "react";
 
-import { updateBranding, type BrandingState } from "@/app/settings/branding/actions";
+import { updateBranding, type BrandingState } from "@/app/(app)/settings/branding/actions";
 import { LogoMark } from "@/components/brand/logo-mark";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
