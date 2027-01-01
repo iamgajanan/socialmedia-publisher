@@ -117,6 +117,7 @@ export async function saveDraft(_previous: SaveDraftState, formData: FormData): 
 
   let postId = parsed.data.postId;
   let createdNewPost = false;
+  let accountIds = parsed.data.accountIds;
   if (postId) {
     const { data: existingPost, error: existingPostError } = await supabase
       .from("socialmedia_posts")
@@ -128,12 +129,18 @@ export async function saveDraft(_previous: SaveDraftState, formData: FormData): 
     const belongsToAnotherUser = Boolean(existingPost?.socialmedia_user_id && existingPost.socialmedia_user_id !== publishingUserId);
     if (existingPostError || !existingPost || belongsToAnotherUser) return { ok: false, kind: "error", message: "Post not found for this publishing user." };
     if (existingPost.status === "published" || existingPost.status === "publishing") return { ok: false, kind: "error", message: "Published or currently publishing posts cannot be changed." };
+    // Channels that already have this post, or may have it, are never sent to again.
+    const { data: sentLinks, error: sentLinksError } = await supabase.from("socialmedia_post_platforms").select("social_account_id").eq("post_id", postId).or("status.eq.published,needs_check.eq.true");
+    if (sentLinksError) return { ok: false, kind: "error", message: "The post destinations could not be checked." };
+    const sentAccountIds = new Set((sentLinks ?? []).map((link) => link.social_account_id));
+    accountIds = accountIds.filter((id) => !sentAccountIds.has(id));
+    if (!accountIds.length) return { ok: false, kind: "error", message: "The selected channels already have this post. Duplicate it to send it again." };
     const { error } = await supabase.from("socialmedia_posts")
       .update({ content: parsed.data.content, status: parsed.data.mode === "schedule" ? "scheduled" : "draft", scheduled_at: scheduledAt, media_urls: parsed.data.mediaPaths, socialmedia_user_id: publishingUserId, workspace_id: workspaceId })
       .eq("id", postId)
       .eq("profile_id", String(userId));
     if (error) return { ok: false, kind: "error", message: "The draft could not be updated." };
-    const { error: deleteError } = await supabase.from("socialmedia_post_platforms").delete().eq("post_id", postId);
+    const { error: deleteError } = await supabase.from("socialmedia_post_platforms").delete().eq("post_id", postId).neq("status", "published").eq("needs_check", false);
     if (deleteError) return { ok: false, kind: "error", message: "The draft changed, but its destinations could not be updated." };
   } else {
     const { data: post, error } = await supabase.from("socialmedia_posts")
@@ -147,7 +154,7 @@ export async function saveDraft(_previous: SaveDraftState, formData: FormData): 
   }
 
   const { error: linksError } = await supabase.from("socialmedia_post_platforms").insert(
-    parsed.data.accountIds.map((socialAccountId) => ({ post_id: postId, social_account_id: socialAccountId, socialmedia_user_id: publishingUserId, workspace_id: workspaceId, status: parsed.data.mode === "schedule" ? "scheduled" : "pending", scheduled_at: scheduledAt, idempotency_key: buildIdempotencyKey(postId!, socialAccountId) })),
+    accountIds.map((socialAccountId) => ({ post_id: postId, social_account_id: socialAccountId, socialmedia_user_id: publishingUserId, workspace_id: workspaceId, status: parsed.data.mode === "schedule" ? "scheduled" : "pending", scheduled_at: scheduledAt, idempotency_key: buildIdempotencyKey(postId!, socialAccountId) })),
   );
   if (linksError) {
     if (createdNewPost && postId) {

@@ -29,7 +29,7 @@ export async function reschedulePost(_previous: RescheduleState, formData: FormD
   const [{ data: profile }, { data: post, error: postError }, { data: platformRows, error: platformError }] = await Promise.all([
     supabase.from("socialmedia_profiles").select("timezone").eq("id", String(userId)).maybeSingle(),
     supabase.from("socialmedia_posts").select("id, status, scheduled_at").eq("id", parsed.data.postId).eq("profile_id", String(userId)).maybeSingle(),
-    supabase.from("socialmedia_post_platforms").select("id, status").eq("post_id", parsed.data.postId),
+    supabase.from("socialmedia_post_platforms").select("id, status, needs_check").eq("post_id", parsed.data.postId),
   ]);
 
   if (postError || !post || post.status !== "scheduled") {
@@ -38,6 +38,10 @@ export async function reschedulePost(_previous: RescheduleState, formData: FormD
   if (platformError) return { ok: false, message: "The post destinations could not be checked." };
   if ((platformRows ?? []).some((row) => row.status === "publishing" || row.status === "published")) {
     return { ok: false, message: "This post is already being published and cannot be rescheduled." };
+  }
+
+  if ((platformRows ?? []).some((row) => row.needs_check)) {
+    return { ok: false, message: "One channel may already have this post. Open the post and check that first." };
   }
 
   const timezone = normalizeTimeZone(profile?.timezone);

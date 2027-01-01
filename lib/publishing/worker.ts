@@ -8,6 +8,8 @@ import { resolveMedia } from "./media";
 import { prepareMediaForPlatform } from "./media-preparation";
 import { getUsableAccessToken } from "./refresh";
 import { getPublisher } from "./providers";
+import { isResultUnknown, LOOKUP_DELAY_MS, UNKNOWN_RESULT_MESSAGE } from "./delivery-safety";
+import { lookUpUnknownResults, recoverStalePublishing } from "./recovery";
 import { PublisherError, type PublishOptions } from "./providers/types";
 import { youtubeOptionsSchema } from "./youtube-options";
 import { getPublishingPostOutcome } from "./outcome";
@@ -16,7 +18,6 @@ import { getPostTitle } from "@/lib/notifications/email";
 import type { PublisherAccount } from "./providers/types";
 
 const BATCH_SIZE = 10;
-const STALE_PUBLISHING_AFTER_MS = 15 * 60 * 1000;
 
 type WorkerRow = {
   profileId: string;
@@ -62,39 +63,6 @@ async function loadPublishOptions(
   return { youtube: parsed.data };
 }
 
-async function recoverStalePublishing(
-  supabase: ReturnType<typeof createAdminClient>,
-  now: string,
-) {
-  const cutoff = new Date(Date.parse(now) - STALE_PUBLISHING_AFTER_MS).toISOString();
-  const { data: staleRows } = await supabase
-    .from("socialmedia_post_platforms")
-    .select("id,post_id")
-    .eq("status", "publishing")
-    .not("last_attempt_at", "is", null)
-    .lte("last_attempt_at", cutoff)
-    .limit(BATCH_SIZE * 5);
-
-  for (const row of staleRows ?? []) {
-    await supabase
-      .from("socialmedia_post_platforms")
-      .update({
-        status: "failed",
-        error_message: "Publishing attempt expired before completion. Please retry the post.",
-        next_retry_at: null,
-      })
-      .eq("id", row.id)
-      .eq("status", "publishing")
-      .lte("last_attempt_at", cutoff);
-
-    await supabase
-      .from("socialmedia_posts")
-      .update({ status: "failed" })
-      .eq("id", row.post_id)
-      .eq("status", "publishing");
-  }
-}
-
 async function requeueDueRetries(
   supabase: ReturnType<typeof createAdminClient>,
   now: string,
@@ -103,6 +71,7 @@ async function requeueDueRetries(
     .from("socialmedia_post_platforms")
     .select("id,post_id")
     .eq("status", "failed")
+    .eq("needs_check", false)
     .not("next_retry_at", "is", null)
     .lte("next_retry_at", now)
     .limit(BATCH_SIZE * 5);
@@ -140,6 +109,26 @@ async function requeueDueRetries(
   }
 }
 
+/** The post is online now, so losing this update would make it look unsent. */
+async function savePublished(supabase: ReturnType<typeof createAdminClient>, linkId: string, platformPostId: string) {
+  for (let attempt = 1; ; attempt += 1) {
+    const { error } = await supabase
+      .from("socialmedia_post_platforms")
+      .update({
+        status: "published",
+        platform_post_id: platformPostId,
+        published_at: new Date().toISOString(),
+        error_message: null,
+        next_retry_at: null,
+      })
+      .eq("id", linkId)
+      .eq("status", "publishing");
+    if (!error) return;
+    if (attempt === 3) throw new Error(`The delivery result could not be saved: ${error.message}`);
+    await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
+  }
+}
+
 export type PublishingWorkerResult = {
   scanned: number;
   deferred: number;
@@ -156,6 +145,7 @@ export async function runPublishingWorker(): Promise<PublishingWorkerResult> {
   // request can succeed while the worker is terminated before the response is
   // persisted, so never leave a destination stuck in `publishing` forever.
   await recoverStalePublishing(supabase, now);
+  await lookUpUnknownResults(supabase, now);
   await requeueDueRetries(supabase, now);
 
   const { data: duePosts, error } = await supabase
@@ -252,7 +242,8 @@ export async function runPublishingWorker(): Promise<PublishingWorkerResult> {
         .from("socialmedia_post_platforms")
         .update({
           status: "publishing",
-          last_attempt_at: now,
+          last_attempt_at: new Date().toISOString(),
+          sent_at: null,
           idempotency_key: idempotencyKey,
         })
         .eq("id", row.id)
@@ -272,8 +263,25 @@ export async function runPublishingWorker(): Promise<PublishingWorkerResult> {
         continue;
       }
 
+      let sent = false;
+      let canLookUp = false;
+      // From here on the post may be online, whatever happens next. If this cannot be
+      // written down, nothing is sent.
+      const beforeSend = async () => {
+        const { data: marked } = await supabase
+          .from("socialmedia_post_platforms")
+          .update({ sent_at: new Date().toISOString() })
+          .eq("id", row.id)
+          .eq("status", "publishing")
+          .select("id")
+          .maybeSingle();
+        if (!marked) throw new PublisherError("The post could not be prepared for sending.", { retryable: true, code: "send_not_recorded" });
+        sent = true;
+      };
+
       try {
         const publisher = getPublisher(row.account.platform);
+        canLookUp = Boolean(publisher.listRecent);
         const selectedMediaPaths = getMediaPathsForPlatform(row.account.platform, row.mediaPaths);
         const media = await resolveMedia(selectedMediaPaths);
         const platformMedia = row.account.platform === "linkedin"
@@ -285,25 +293,16 @@ export async function runPublishingWorker(): Promise<PublishingWorkerResult> {
           content: row.content,
           media: preparedMedia,
           idempotencyKey,
+          beforeSend,
           options: row.account.platform === "youtube"
             ? await loadPublishOptions(supabase, row.post_id)
             : undefined,
         };
         publisher.validate(input);
         const token = await getUsableAccessToken(row.account);
+        if (!publisher.marksSend) await beforeSend();
         const result = await publisher.publish(input, token);
-
-        await supabase
-          .from("socialmedia_post_platforms")
-          .update({
-            status: "published",
-            platform_post_id: result.platformPostId,
-            published_at: now,
-            error_message: null,
-            next_retry_at: null,
-          })
-          .eq("id", row.id)
-          .eq("status", "publishing");
+        await savePublished(supabase, row.id, result.platformPostId);
         published += 1;
       } catch (error) {
         const providerError = error instanceof PublisherError
@@ -325,15 +324,24 @@ export async function runPublishingWorker(): Promise<PublishingWorkerResult> {
           providerError.retryAfterSeconds,
         );
 
+        // A lost reply after sending is not a failure we may repeat: that is how posts go out twice.
+        const unknown = sent && (!(error instanceof PublisherError) || isResultUnknown(providerError.code ?? "", sent));
+
         await supabase
           .from("socialmedia_post_platforms")
-          .update({
-            status: "failed",
-            error_message: providerError.message.slice(0, 1000),
-            retry_count: row.retry_count + 1,
-            next_retry_at: next.canRetry && providerError.retryable ? next.nextRetryAt : null,
-            last_attempt_at: now,
-          })
+          .update(unknown
+            ? {
+                status: "failed",
+                needs_check: true,
+                error_message: UNKNOWN_RESULT_MESSAGE,
+                next_retry_at: canLookUp ? new Date(Date.now() + LOOKUP_DELAY_MS).toISOString() : null,
+              }
+            : {
+                status: "failed",
+                error_message: providerError.message.slice(0, 1000),
+                retry_count: row.retry_count + 1,
+                next_retry_at: next.canRetry && providerError.retryable ? next.nextRetryAt : null,
+              })
           .eq("id", row.id)
           .eq("status", "publishing");
 
@@ -360,7 +368,7 @@ export async function runPublishingWorker(): Promise<PublishingWorkerResult> {
 
     const { data: finalLinks } = await supabase
       .from("socialmedia_post_platforms")
-      .select("status,next_retry_at,social_account_id,platform")
+      .select("status,next_retry_at,needs_check,social_account_id,platform")
       .eq("post_id", post.id);
 
     const destinationRows = (finalLinks ?? []).map((link) => ({
@@ -440,14 +448,17 @@ export async function runPublishingWorker(): Promise<PublishingWorkerResult> {
           postTitle: getPostTitle(post.content),
           platforms: [...new Set(publishedPlatforms)],
           failedPlatforms: [...new Set(failedPlatforms)],
+          uncertain: (finalLinks ?? []).some((link) => link.needs_check),
           publishedAt: now,
           timezone: "UTC",
         },
       });
     } else {
+      // Wait until the next attempt is due, so the post does not wake the worker every minute.
+      const nextAttempt = (finalLinks ?? []).map((link) => link.next_retry_at).filter((at): at is string => Boolean(at)).sort()[0];
       await supabase
         .from("socialmedia_posts")
-        .update({ status: "scheduled" })
+        .update({ status: "scheduled", scheduled_at: nextAttempt ?? now })
         .eq("id", post.id)
         .eq("status", "publishing");
       deferred += 1;

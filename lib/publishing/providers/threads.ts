@@ -1,5 +1,5 @@
 import "server-only";
-import { providerFetch } from "./http";
+import { PROVIDER_SEND_TIMEOUT_MS, providerFetch } from "./http";
 import { PublisherError, type Publisher } from "./types";
 import { validateThreadsPublishInput } from "./threads-validation";
 
@@ -60,6 +60,12 @@ async function waitForThreadsContainer(
 
 export const threadsPublisher: Publisher = {
   platform: "threads",
+  marksSend: true,
+  async listRecent(account, accessToken) {
+    const response = await providerFetch(`${THREADS_GRAPH_URL}/${encodeURIComponent(account.external_account_id)}/threads?fields=id,text,timestamp&limit=15`, { headers: { Authorization: `Bearer ${accessToken}` } });
+    const body = await response.json() as { data?: { id: string; text?: string; timestamp: string }[] };
+    return (body.data ?? []).map((post) => ({ id: post.id, text: post.text ?? "", createdAt: post.timestamp }));
+  },
   validate(input) {
     validateThreadsPublishInput(input);
   },
@@ -112,11 +118,12 @@ export const threadsPublisher: Publisher = {
     }
 
     await waitForThreadsContainer(creationId, accessToken);
+    await input.beforeSend?.();
     const publishResponse = await providerFetch(`${THREADS_GRAPH_URL}/${encodeURIComponent(userId)}/threads_publish`, {
       method: "POST",
       headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ creation_id: creationId }),
-    });
+    }, PROVIDER_SEND_TIMEOUT_MS);
     const published = await publishResponse.json() as { id?: string };
     if (!published.id) throw new PublisherError("Threads published the post but did not return a post ID.", { code: "missing_post_id" });
     return { platformPostId: published.id };

@@ -13,6 +13,7 @@ const DOTS: Record<string, { label: string; dot: string }> = {
   publishing: { label: "Publishing", dot: "bg-primary" },
   published: { label: "Published", dot: "bg-success" },
   failed: { label: "Failed", dot: "bg-destructive" },
+  unconfirmed: { label: "Needs your check", dot: "border-[1.5px] border-destructive bg-transparent" },
   cancelled: { label: "Cancelled", dot: "bg-muted-foreground/40" },
   skipped: { label: "Skipped", dot: "bg-muted-foreground/40" },
 };
@@ -26,7 +27,7 @@ export function StatusDot({ status, className }: { status: string; className?: s
 }
 
 export function PostStatus({ status, className }: { status: string; className?: string }) {
-  return <span className={cn("inline-flex items-center gap-2 text-sm whitespace-nowrap", status === "failed" && "text-destructive", className)}><StatusDot status={status} />{statusLabel(status)}</span>;
+  return <span className={cn("inline-flex items-center gap-2 text-sm whitespace-nowrap", (status === "failed" || status === "unconfirmed") && "text-destructive", className)}><StatusDot status={status} />{statusLabel(status)}</span>;
 }
 
 export type Delivery = { platform: string | null; status: string; account?: string | null };

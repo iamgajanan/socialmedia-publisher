@@ -1,5 +1,5 @@
 import "server-only";
-import { providerFetch } from "./http";
+import { PROVIDER_SEND_TIMEOUT_MS, providerFetch } from "./http";
 import { PublisherError, type MediaAsset, type Publisher } from "./types";
 
 const LINKEDIN_VERSION = process.env.LINKEDIN_VERSION?.trim() || "202609";
@@ -207,6 +207,8 @@ async function uploadVideo(media: MediaAsset, accessToken: string, owner: string
 
 export const linkedinPublisher: Publisher = {
   platform: "linkedin",
+  // LinkedIn does not let this app read posts back, so there is no listRecent.
+  marksSend: true,
   validate(input) {
     if (!input.content.trim() && input.media.length === 0) {
       throw new PublisherError("LinkedIn posts need text or supported media.", { code: "empty_post" });
@@ -227,6 +229,7 @@ export const linkedinPublisher: Publisher = {
     const author = authorUrn(input);
 
     if (input.media.length === 0) {
+      await input.beforeSend?.();
       const response = await providerFetch("https://api.linkedin.com/rest/posts", {
         method: "POST",
         headers: {
@@ -243,7 +246,7 @@ export const linkedinPublisher: Publisher = {
           lifecycleState: "PUBLISHED",
           isReshareDisabledByAuthor: false,
         }),
-      });
+      }, PROVIDER_SEND_TIMEOUT_MS);
       const id = response.headers.get("x-restli-id");
       if (!id) throw new PublisherError("LinkedIn published the post but did not return a post ID.", { code: "missing_post_id" });
       return { platformPostId: id };
@@ -264,6 +267,7 @@ export const linkedinPublisher: Publisher = {
       content = { media: { id: mediaId } };
     }
 
+    await input.beforeSend?.();
     const response = await providerFetch("https://api.linkedin.com/rest/posts", {
       method: "POST",
       headers: {
@@ -281,7 +285,7 @@ export const linkedinPublisher: Publisher = {
         lifecycleState: "PUBLISHED",
         isReshareDisabledByAuthor: false,
       }),
-    });
+    }, PROVIDER_SEND_TIMEOUT_MS);
     const id = response.headers.get("x-restli-id");
     if (!id) throw new PublisherError("LinkedIn published the media post but did not return a post ID.", { code: "missing_post_id" });
     return { platformPostId: id };

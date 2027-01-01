@@ -2,6 +2,8 @@ import "server-only";
 import { PublisherError } from "./types";
 
 const PROVIDER_REQUEST_TIMEOUT_MS = 30_000;
+/** Uploads and "publish" calls can be slow. Giving up early would leave the result unknown. */
+export const PROVIDER_SEND_TIMEOUT_MS = 180_000;
 const MAX_RETRY_AFTER_SECONDS = 60 * 60;
 
 function parseRetryAfter(response: Response): number | null {
@@ -18,13 +20,14 @@ function parseRetryAfter(response: Response): number | null {
   return Math.min(Math.max(0, Math.ceil((date - Date.now()) / 1000)), MAX_RETRY_AFTER_SECONDS);
 }
 
-export async function providerFetch(url: string, init: RequestInit): Promise<Response> {
-  const timeout = AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS);
+export async function providerFetch(url: string, init: RequestInit, timeoutMs = PROVIDER_REQUEST_TIMEOUT_MS): Promise<Response> {
+  const timeout = AbortSignal.timeout(timeoutMs);
   const response = await fetch(url, { ...init, signal: init.signal ?? timeout, cache: "no-store" }).catch((error) => {
     if (error instanceof DOMException && error.name === "TimeoutError") {
       throw new PublisherError("The provider request timed out; retry later.", { retryable: true, code: "provider_timeout" });
     }
-    throw error;
+    if (error instanceof PublisherError) throw error;
+    throw new PublisherError("The network could not be reached; retry later.", { retryable: true, code: "provider_unreachable" });
   });
   if (response.ok) return response;
 

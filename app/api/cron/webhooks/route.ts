@@ -1,30 +1,12 @@
-import { timingSafeEqual } from "node:crypto";
-import { NextResponse } from "next/server";
-import { runWebhookWorker } from "@/lib/webhooks/worker";
-import { finishWorkerRun, startWorkerRun } from "@/lib/ops/worker-runs";
+import { handleCronRequest } from "@/lib/ops/jobs";
 
 export const maxDuration = 60;
 
-function authorized(request: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return false;
-  const actual = Buffer.from(request.headers.get("authorization") ?? "");
-  const expected = Buffer.from(`Bearer ${secret}`);
-  return actual.length === expected.length && timingSafeEqual(actual, expected);
-}
-
+// Needs the CRON_SECRET. The database normally starts this work through /api/jobs/run.
 export async function POST(request: Request) {
-  if (!authorized(request)) return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
-  const runId = await startWorkerRun("webhooks");
-  try {
-    const result = await runWebhookWorker();
-    await finishWorkerRun(runId, "succeeded", result);
-    return NextResponse.json({ ok: true, ...result });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Webhook worker failed.";
-    await finishWorkerRun(runId, "failed", {}, message);
-    return NextResponse.json({ ok: false, error: "Webhook worker failed." }, { status: 500 });
-  }
+  return handleCronRequest(request, "webhooks");
 }
 
-export async function GET(request: Request) { return POST(request); }
+export async function GET(request: Request) {
+  return handleCronRequest(request, "webhooks");
+}

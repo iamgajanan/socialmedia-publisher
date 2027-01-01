@@ -1,5 +1,5 @@
 import "server-only";
-import { providerFetch } from "./http";
+import { PROVIDER_SEND_TIMEOUT_MS, providerFetch } from "./http";
 import { PublisherError, type Publisher } from "./types";
 import { buildFacebookPublishRequest } from "./meta-facebook-request";
 
@@ -25,6 +25,12 @@ function pageContext(accessToken: string, accountId: string) {
 
 export const facebookPublisher: Publisher = {
   platform: "facebook",
+  marksSend: true,
+  async listRecent(account, accessToken) {
+    const response = await providerFetch(`https://graph.facebook.com/${graphVersion()}/${encodeURIComponent(account.external_account_id)}/published_posts?fields=id,message,created_time&limit=15`, { headers: { Authorization: `Bearer ${accessToken}` } });
+    const body = await response.json() as { data?: { id: string; message?: string; created_time: string }[] };
+    return (body.data ?? []).map((post) => ({ id: post.id, text: post.message ?? "", createdAt: post.created_time }));
+  },
   validate(input) {
     if (!input.content.trim() && input.media.length === 0) throw new PublisherError("Facebook posts need text or media.", { code: "empty_post" });
     if (input.media.length > 10) throw new PublisherError("Facebook photo posts support at most 10 images in this integration.", { code: "facebook_media_count" });
@@ -51,9 +57,11 @@ export const facebookPublisher: Publisher = {
       }
       const postBody = new URLSearchParams({ message: input.content, access_token: page.accessToken });
       photoIds.forEach((id, index) => postBody.set(`attached_media[${index}]`, JSON.stringify({ media_fbid: id })));
+      await input.beforeSend?.();
       const postResponse = await providerFetch(
         `https://graph.facebook.com/${version}/${encodeURIComponent(page.id)}/feed`,
         { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: postBody },
+        PROVIDER_SEND_TIMEOUT_MS,
       );
       const post = await postResponse.json() as { id?: string };
       if (!post.id) throw new PublisherError("Facebook did not return a post ID for the multi-photo post.", { code: "missing_post_id" });
@@ -62,11 +70,12 @@ export const facebookPublisher: Publisher = {
 
     const media = input.media[0];
     const request = buildFacebookPublishRequest(version, page.id, page.accessToken, input.content, media ? { url: media.url, mimeType: media.mimeType } : undefined);
+    await input.beforeSend?.();
     const response = await providerFetch(request.url, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: request.body,
-    });
+    }, PROVIDER_SEND_TIMEOUT_MS);
     const data = await response.json() as { id?: string; post_id?: string };
     const id = data.post_id ?? data.id;
     if (!id) throw new PublisherError("Facebook published the post but did not return a post ID.", { code: "missing_post_id" });
@@ -110,6 +119,12 @@ async function createInstagramImageContainer(base: string, igId: string, accessT
 
 export const instagramPublisher: Publisher = {
   platform: "instagram",
+  marksSend: true,
+  async listRecent(account, accessToken) {
+    const response = await providerFetch(`${instagramGraphBase()}/${encodeURIComponent(account.external_account_id)}/media?fields=id,caption,timestamp&limit=15`, { headers: { Authorization: `Bearer ${accessToken}` } });
+    const body = await response.json() as { data?: { id: string; caption?: string; timestamp: string }[] };
+    return (body.data ?? []).map((post) => ({ id: post.id, text: post.caption ?? "", createdAt: post.timestamp }));
+  },
   validate(input) {
     if (input.media.length < 1 || input.media.length > 10) {
       throw new PublisherError("Instagram supports 1 to 10 media items per post.", { code: "instagram_media_count" });
@@ -147,10 +162,11 @@ export const instagramPublisher: Publisher = {
       if (!carousel.id) throw new PublisherError("Instagram did not return a carousel container ID.", { code: "missing_container_id" });
 
       await waitForInstagramContainer(base, carousel.id, accessToken);
+      await input.beforeSend?.();
       const publishResponse = await providerFetch(`${base}/${igId}/media_publish`, {
         method: "POST",
         body: new URLSearchParams({ creation_id: carousel.id, access_token: accessToken }),
-      });
+      }, PROVIDER_SEND_TIMEOUT_MS);
       const result = await publishResponse.json() as { id?: string };
       if (!result.id) throw new PublisherError("Instagram published the carousel but did not return a media ID.", { code: "missing_post_id" });
       return { platformPostId: result.id };
@@ -175,10 +191,11 @@ export const instagramPublisher: Publisher = {
 
     await waitForInstagramContainer(base, container.id, accessToken);
 
+    await input.beforeSend?.();
     const publishResponse = await providerFetch(`${base}/${igId}/media_publish`, {
       method: "POST",
       body: new URLSearchParams({ creation_id: container.id, access_token: accessToken }),
-    });
+    }, PROVIDER_SEND_TIMEOUT_MS);
     const result = await publishResponse.json() as { id?: string };
     if (!result.id) throw new PublisherError("Instagram published the media but did not return a media ID.", { code: "missing_post_id" });
     return { platformPostId: result.id };

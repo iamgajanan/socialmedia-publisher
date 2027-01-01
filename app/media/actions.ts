@@ -1,6 +1,8 @@
 "use server";
 
+import { findUnusedPaths } from "@/lib/media/unused";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { loadPostMedia } from "@/lib/media/post-media";
 import { createClient } from "@/lib/supabase/server";
 
 const BUCKET = "social-media-assets";
@@ -50,4 +52,24 @@ export async function deleteMediaFile(path: string) {
   const { error } = await admin.storage.from(BUCKET).remove([path]);
   if (error) throw new Error(error.message);
   return { ok: true };
+}
+
+/** Deletes the given files, leaving out any that a post uses by now. */
+export async function deleteUnusedMedia(paths: string[]) {
+  const userId = await requireUser();
+  const wanted = [...new Set(paths)].slice(0, 1000);
+  if (!wanted.length || wanted.some((path) => typeof path !== "string" || !ownedPath(userId, path))) throw new Error("You do not have access to these media files.");
+
+  const admin = createAdminClient();
+  const [{ data: files, error: filesError }, postMedia] = await Promise.all([
+    admin.storage.from(BUCKET).list(userId, { limit: 1000, sortBy: { column: "created_at", order: "desc" } }),
+    loadPostMedia(admin, userId),
+  ]);
+  if (filesError) throw new Error("Your media could not be checked.");
+  const unused = new Set(findUnusedPaths((files ?? []).map((file) => ({ path: `${userId}/${file.name}`, createdAt: file.created_at ?? null })), postMedia));
+  const removable = wanted.filter((path) => unused.has(path));
+  if (!removable.length) return { deleted: [] as string[] };
+  const { error } = await admin.storage.from(BUCKET).remove(removable);
+  if (error) throw new Error("The files could not be deleted.");
+  return { deleted: removable };
 }
