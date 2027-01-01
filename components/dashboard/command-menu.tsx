@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 
-import { NAV_GROUPS } from "@/components/dashboard/navigation";
+import { useAccess } from "@/components/dashboard/access";
+import { navGroupsFor } from "@/components/dashboard/navigation";
 import { Button } from "@/components/ui/button";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Kbd } from "@/components/ui/kbd";
@@ -12,6 +13,7 @@ import { Kbd } from "@/components/ui/kbd";
 export function CommandMenu() {
   const [open, setOpen] = useState(false);
   const router = useRouter();
+  const { isOwner, canEdit } = useAccess();
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -40,8 +42,8 @@ export function CommandMenu() {
         <CommandInput placeholder="Go to a page" />
         <CommandList>
           <CommandEmpty>No page with that name</CommandEmpty>
-          <CommandGroup heading="Create"><CommandItem onSelect={() => go("/create-post")}><Plus />New post</CommandItem></CommandGroup>
-          {NAV_GROUPS.map((group) => (
+          {canEdit && <CommandGroup heading="Create"><CommandItem onSelect={() => go("/create-post")}><Plus />New post</CommandItem></CommandGroup>}
+          {navGroupsFor(isOwner).map((group) => (
             <CommandGroup key={group.label} heading={group.label}>
               {group.items.flatMap((item) => [
                 <CommandItem key={item.href} value={`${group.label} ${item.label}`} onSelect={() => go(item.href)}><item.icon />{item.label}</CommandItem>,

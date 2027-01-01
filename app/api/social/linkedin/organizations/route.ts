@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { encryptToken } from "@/lib/social/token-crypto";
 import { discoverLinkedInOrganizations } from "@/lib/social/linkedin-organizations";
 import { getUsableAccessToken } from "@/lib/publishing/refresh";
+import { isWorkspaceOwner } from "@/lib/workspace/membership";
 import type { PublisherAccount } from "@/lib/publishing/providers/types";
 
 function redirect(request: Request, params: Record<string, string>) {
@@ -18,6 +19,7 @@ export async function GET(request: Request) {
   const { data: claims } = await supabase.auth.getClaims();
   const profileId = claims?.claims?.sub;
   if (!profileId) return redirect(request, { error: "auth" });
+  if (!(await isWorkspaceOwner(String(profileId)))) return NextResponse.redirect(new URL("/dashboard", request.url));
 
   const requestedUserId = new URL(request.url).searchParams.get("user");
   const { data: profile } = await supabase

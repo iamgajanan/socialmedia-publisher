@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, CircleAlert, FileText } from "lucide-react";
-import { redirect } from "next/navigation";
 
 import { DeliveryTrail, PostStatus } from "@/components/common/delivery";
 import { EmptyState } from "@/components/common/empty-state";
@@ -11,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { loadDeliveries } from "@/lib/posts/deliveries";
 import { formatDateTime } from "@/lib/scheduling/format-date-time";
-import { createClient } from "@/lib/supabase/server";
+import { getActor } from "@/lib/workspace/actor";
 
 export const instant = false;
 export const metadata = { title: "Posts | OmniSocial" };
@@ -35,11 +34,7 @@ function pageHref(page: number, query: string, status: string) {
 }
 
 export default async function PostHistoryPage({ searchParams }: { searchParams: SearchParams }) {
-  const supabase = await createClient();
-  const { data: claims, error: claimsError } = await supabase.auth.getClaims();
-  if (claimsError || !claims?.claims?.sub) redirect("/auth/login");
-
-  const userId = String(claims.claims.sub);
+  const { supabase, profileId: userId, canEdit, timezone } = await getActor();
   const params = await searchParams;
   const query = sanitizeSearch(params.q ?? "");
   const status = params.status ?? "";
@@ -81,13 +76,11 @@ export default async function PostHistoryPage({ searchParams }: { searchParams: 
 
   const rows = posts ?? [];
   const userIds = [...new Set(rows.map((post) => post.socialmedia_user_id).filter((id): id is string => Boolean(id)))];
-  const [deliveries, publishingUsers, profile] = await Promise.all([
+  const [deliveries, publishingUsers] = await Promise.all([
     loadDeliveries(supabase, userId, rows.map((post) => post.id)),
     userIds.length ? supabase.from("socialmedia_users").select("id,name").in("id", userIds) : { data: [] },
-    supabase.from("socialmedia_profiles").select("timezone").eq("id", userId).maybeSingle(),
   ]);
   const userNames = new Map((publishingUsers.data ?? []).map((user) => [user.id, user.name]));
-  const timezone = profile.data?.timezone;
   const totalPages = Math.max(1, Math.ceil((count ?? 0) / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
   const filtered = Boolean(query || safeStatus);
@@ -138,7 +131,7 @@ export default async function PostHistoryPage({ searchParams }: { searchParams: 
       ) : filtered ? (
         <EmptyState icon={FileText} title="No posts match" description="Try other words or another status"><Button asChild variant="outline"><Link href="/post-history">Clear filters</Link></Button></EmptyState>
       ) : (
-        <EmptyState icon={FileText} title="No posts yet" description="Write one and choose where it goes"><Button asChild><Link href="/create-post">Write a post</Link></Button></EmptyState>
+        <EmptyState icon={FileText} title="No posts yet" description="Write one and choose where it goes">{canEdit && <Button asChild><Link href="/create-post">Write a post</Link></Button>}</EmptyState>
       )}
     </div>
   );

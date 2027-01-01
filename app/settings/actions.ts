@@ -6,6 +6,7 @@ import { z } from "zod";
 import { revokeYoutubeAccess } from "@/lib/social/google-revoke";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { isWorkspaceOwner } from "@/lib/workspace/membership";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
 
 type SettingsState = { error: string | null; success: string | null };
@@ -39,6 +40,7 @@ export async function updateWorkspace(_previous: SettingsState, formData: FormDa
 
   const { supabase, userId } = await requireUser();
   const { data: profile, error: profileReadError } = await supabase.from("socialmedia_profiles").select("workspace_id").eq("id", userId).single();
+  if (!(await isWorkspaceOwner(userId))) return { error: "Only the workspace owner can change this.", success: null };
   if (profileReadError || !profile?.workspace_id) return { error: profileReadError?.message ?? "Workspace is not initialized.", success: null };
 
   const { error: profileError } = await supabase.from("socialmedia_profiles").update({

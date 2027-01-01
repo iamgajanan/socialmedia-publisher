@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { ArrowRight, BarChart3 } from "lucide-react";
-import { redirect } from "next/navigation";
 
 import { AnalyticsSyncButton } from "@/components/analytics-sync-button";
 import { BestTime } from "@/components/analytics/best-time";
@@ -15,9 +14,9 @@ import { loadBestTimes } from "@/lib/analytics/load-best-time";
 import { formatMetric } from "@/lib/analytics/format";
 import { addDays, dayKey } from "@/lib/scheduling/calendar";
 import { formatDateTime } from "@/lib/scheduling/format-date-time";
-import { normalizeTimeZone } from "@/lib/scheduling/timezone";
 import { platformName } from "@/lib/social/platforms";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { getActor } from "@/lib/workspace/actor";
 
 export const instant = false;
 export const metadata = { title: "Analytics | OmniSocial" };
@@ -25,20 +24,15 @@ export const metadata = { title: "Analytics | OmniSocial" };
 const COLUMNS = "id,post_id,post_platform_id,platform,impressions,reach,likes,comments,shares,saves,clicks,video_views,captured_at,period_end";
 
 export default async function AnalyticsPage() {
-  const supabase = await createClient();
-  const { data: claims } = await supabase.auth.getClaims();
-  if (!claims?.claims?.sub) redirect("/auth/login");
-
-  const profileId = String(claims.claims.sub);
-  const { data: profile } = await supabase.from("socialmedia_profiles").select("timezone").eq("id", profileId).maybeSingle();
-  const timeZone = normalizeTimeZone(profile?.timezone);
+  const { supabase, profileId, canEdit, timezone: timeZone } = await getActor();
   const from = new Date(Date.now() - 30 * 86_400_000).toISOString();
   const today = dayKey(new Date(), timeZone);
   const days = Array.from({ length: 30 }, (_, index) => addDays(today, index - 29));
 
   const [readings, lastRun, published, bestTimes] = await Promise.all([
     supabase.from("socialmedia_post_analytics").select(COLUMNS).eq("profile_id", profileId).gte("period_end", from).order("captured_at", { ascending: false }).limit(2000),
-    supabase.from("socialmedia_analytics_sync_runs").select("status,finished_at,accounts_failed").eq("profile_id", profileId).order("requested_at", { ascending: false }).limit(1).maybeSingle(),
+    // Only the server may read the sync runs.
+    createAdminClient().from("socialmedia_analytics_sync_runs").select("status,finished_at,accounts_failed").eq("profile_id", profileId).order("requested_at", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("socialmedia_posts").select("id", { count: "exact", head: true }).eq("profile_id", profileId).eq("status", "published").gte("published_at", from),
     loadBestTimes(supabase, profileId, timeZone),
   ]);
@@ -60,10 +54,10 @@ export default async function AnalyticsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Analytics" description={`Last 30 days. ${updated}${Number(lastRun.data?.accounts_failed ?? 0) > 0 ? `, ${lastRun.data!.accounts_failed} accounts could not be read` : ""}`}><AnalyticsSyncButton /></PageHeader>
+      <PageHeader title="Analytics" description={`Last 30 days. ${updated}${Number(lastRun.data?.accounts_failed ?? 0) > 0 ? `, ${lastRun.data!.accounts_failed} accounts could not be read` : ""}`}>{canEdit && <AnalyticsSyncButton />}</PageHeader>
 
       {latest.length === 0 ? (
-        <EmptyState icon={BarChart3} title="No numbers yet" description="Publish a post, then update the numbers. They also update by themselves once a day."><Button asChild><Link href="/create-post">Write a post</Link></Button></EmptyState>
+        <EmptyState icon={BarChart3} title="No numbers yet" description="Publish a post, then update the numbers. They also update by themselves once a day.">{canEdit && <Button asChild><Link href="/create-post">Write a post</Link></Button>}</EmptyState>
       ) : (
         <>
           <StatRow>

@@ -68,6 +68,7 @@ async function WorkspaceContent({
 
   return (
     <DashboardShell
+      access={{ isOwner: context.workspace.owner_profile_id === userId, canEdit: context.membership.role !== "viewer" }}
       user={{
         email,
         name: profile?.display_name ?? email.split("@")[0] ?? "Creator",

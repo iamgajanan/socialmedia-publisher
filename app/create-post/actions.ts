@@ -1,13 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
-import { normalizeTimeZone, zonedDateTimeToUtc } from "@/lib/scheduling/timezone";
+import { getActor, VIEW_ONLY } from "@/lib/workspace/actor";
+import { zonedDateTimeToUtc } from "@/lib/scheduling/timezone";
 import { buildIdempotencyKey } from "@/lib/publishing/idempotency";
 import { isPlatformAvailable } from "@/lib/social/availability";
 import { runPublishingWorker } from "@/lib/publishing/worker";
@@ -52,14 +51,9 @@ export async function saveDraft(_previous: SaveDraftState, formData: FormData): 
   const channelTexts = parseChannelTexts(formData.get("channelTexts"), parsed.data.content);
   if (!channelTexts) return { ok: false, kind: "error", message: "One of the channel texts is not valid. Each can have up to 5,000 characters." };
 
-  const supabase = await createClient();
-  const { data: claims, error: claimsError } = await supabase.auth.getClaims();
-  const userId = claims?.claims?.sub;
-  if (claimsError || !userId) redirect("/auth/login");
-  const { data: profile } = await supabase.from("socialmedia_profiles").select("timezone, workspace_id").eq("id", String(userId)).maybeSingle();
-  const timezone = normalizeTimeZone(profile?.timezone);
-  const workspaceId = profile?.workspace_id ? String(profile.workspace_id) : null;
-  if (!workspaceId) return { ok: false, kind: "error", message: "Your workspace has not been initialized yet." };
+  // Posts belong to the workspace owner, also when a team member writes them.
+  const { supabase, profileId: userId, workspaceId, canEdit, timezone } = await getActor();
+  if (!canEdit) return { ok: false, kind: "error", message: VIEW_ONLY };
   let scheduledAt: string | null = null;
 
   if (parsed.data.intent === "publish") {
@@ -74,11 +68,11 @@ export async function saveDraft(_previous: SaveDraftState, formData: FormData): 
     scheduledAt = scheduledDate.toISOString();
   }
 
-  const userPathPrefix = `${String(userId)}/`;
+  const userPathPrefix = `${userId}/`;
   const selectedAccountRows = await supabase
     .from("socialmedia_social_accounts")
     .select("id, platform, socialmedia_user_id")
-    .eq("profile_id", String(userId))
+    .eq("profile_id", userId)
     .eq("status", "connected")
     .in("id", parsed.data.accountIds);
 
@@ -104,7 +98,7 @@ export async function saveDraft(_previous: SaveDraftState, formData: FormData): 
     const admin = createAdminClient();
     const { data: ownedFiles, error: mediaError } = await admin.storage
       .from("social-media-assets")
-      .list(String(userId), { limit: 1000, sortBy: { column: "created_at", order: "desc" } });
+      .list(userId, { limit: 1000, sortBy: { column: "created_at", order: "desc" } });
     if (mediaError) return { ok: false, kind: "error", message: "The media could not be verified." };
     const ownedFilesByPath = new Map((ownedFiles ?? []).map((file) => [`${userPathPrefix}${file.name}`, file]));
     if (parsed.data.mediaPaths.some((path) => !ownedFilesByPath.has(path))) return { ok: false, kind: "error", message: "One or more selected media files could not be verified." };
@@ -127,7 +121,7 @@ export async function saveDraft(_previous: SaveDraftState, formData: FormData): 
       .from("socialmedia_posts")
       .select("id,status,socialmedia_user_id")
       .eq("id", postId)
-      .eq("profile_id", String(userId))
+      .eq("profile_id", userId)
       .maybeSingle();
     // Older copies and API posts have no publishing user yet. They take the one chosen here.
     const belongsToAnotherUser = Boolean(existingPost?.socialmedia_user_id && existingPost.socialmedia_user_id !== publishingUserId);
@@ -142,13 +136,13 @@ export async function saveDraft(_previous: SaveDraftState, formData: FormData): 
     const { error } = await supabase.from("socialmedia_posts")
       .update({ content: parsed.data.content, status: parsed.data.mode === "schedule" ? "scheduled" : "draft", scheduled_at: scheduledAt, media_urls: parsed.data.mediaPaths, socialmedia_user_id: publishingUserId, workspace_id: workspaceId })
       .eq("id", postId)
-      .eq("profile_id", String(userId));
+      .eq("profile_id", userId);
     if (error) return { ok: false, kind: "error", message: "The draft could not be updated." };
     const { error: deleteError } = await supabase.from("socialmedia_post_platforms").delete().eq("post_id", postId).neq("status", "published").eq("needs_check", false);
     if (deleteError) return { ok: false, kind: "error", message: "The draft changed, but its destinations could not be updated." };
   } else {
     const { data: post, error } = await supabase.from("socialmedia_posts")
-      .insert({ profile_id: String(userId), workspace_id: workspaceId, socialmedia_user_id: publishingUserId, content: parsed.data.content, status: parsed.data.mode === "schedule" ? "scheduled" : "draft", scheduled_at: scheduledAt, media_urls: parsed.data.mediaPaths })
+      .insert({ profile_id: userId, workspace_id: workspaceId, socialmedia_user_id: publishingUserId, content: parsed.data.content, status: parsed.data.mode === "schedule" ? "scheduled" : "draft", scheduled_at: scheduledAt, media_urls: parsed.data.mediaPaths })
       .select("id")
       .single();
     if (isPostLimitError(error)) return { ok: false, kind: "error", message: POST_LIMIT_MESSAGE };
@@ -163,7 +157,7 @@ export async function saveDraft(_previous: SaveDraftState, formData: FormData): 
   if (linksError) {
     if (createdNewPost && postId) {
       const admin = createAdminClient();
-      await admin.from("socialmedia_posts").delete().eq("id", postId).eq("profile_id", String(userId));
+      await admin.from("socialmedia_posts").delete().eq("id", postId).eq("profile_id", userId);
       await admin.rpc("socialmedia_release_post_usage", { p_workspace_id: workspaceId });
     }
     return { ok: false, kind: "error", message: "The draft was saved, but its destinations could not be saved." };
@@ -172,7 +166,7 @@ export async function saveDraft(_previous: SaveDraftState, formData: FormData): 
   if (parsed.data.mode === "schedule" && scheduledAt && parsed.data.intent !== "publish") {
     const platforms = [...new Set(selectedAccountRows.data.map((account) => account.platform))];
     await enqueueNotification({
-      profileId: String(userId),
+      profileId: userId,
       eventType: "post_scheduled",
       dedupeKey: `post_scheduled:${postId}:${scheduledAt}`,
       postId,
@@ -196,7 +190,7 @@ export async function saveDraft(_previous: SaveDraftState, formData: FormData): 
       } catch (error) {
         console.error("immediate_publish_worker_failed", {
           postId,
-          userId: String(userId),
+          userId: userId,
           message: error instanceof Error ? error.message : "Unknown error",
         });
       }

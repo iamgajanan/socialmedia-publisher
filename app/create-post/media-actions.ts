@@ -1,7 +1,7 @@
 "use server";
 
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
+import { getActor, VIEW_ONLY } from "@/lib/workspace/actor";
 
 const BUCKET = "social-media-assets";
 
@@ -11,15 +11,10 @@ function safeFileName(name: string) {
 }
 
 export async function createMediaUploadUrl(fileName: string) {
-  const supabase = await createClient();
-  const { data: claims, error: claimsError } = await supabase.auth.getClaims();
-  const userId = claims?.claims?.sub;
+  const { profileId, canEdit } = await getActor();
+  if (!canEdit) throw new Error(VIEW_ONLY);
 
-  if (claimsError || !userId) {
-    throw new Error("Your session has expired. Please sign in again.");
-  }
-
-  const path = `${String(userId)}/${crypto.randomUUID()}-${safeFileName(fileName)}`;
+  const path = `${profileId}/${crypto.randomUUID()}-${safeFileName(fileName)}`;
   const admin = createAdminClient();
   const { data, error } = await admin.storage.from(BUCKET).createSignedUploadUrl(path);
 

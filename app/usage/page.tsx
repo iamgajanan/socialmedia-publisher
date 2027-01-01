@@ -3,6 +3,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { formatDay } from "@/lib/scheduling/calendar";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentWorkspace } from "@/lib/workspace/server";
 
 export const instant = false;
@@ -26,18 +27,24 @@ function Limit({ label, used, limit }: { label: string; used: number; limit: num
 export default async function UsagePage() {
   const context = await getCurrentWorkspace();
   const periodStart = monthStart();
-  const [{ data: usage, error: usageError }, { count: userCount }, { count: accountCount }] = await Promise.all([
-    context.supabase.rpc("socialmedia_workspace_usage", { target_workspace_id: context.workspace.id, target_period_start: periodStart }),
-    context.supabase.from("socialmedia_users").select("id", { count: "exact", head: true }).eq("workspace_id", context.workspace.id),
-    context.supabase.from("socialmedia_social_accounts").select("id", { count: "exact", head: true }).eq("workspace_id", context.workspace.id).eq("status", "connected"),
+  const nextPeriod = new Date(Date.UTC(Number(periodStart.slice(0, 4)), Number(periodStart.slice(5, 7)), 1)).toISOString();
+  // Membership is checked by getCurrentWorkspace. Assistant drafts and API calls are only readable by the server.
+  const admin = createAdminClient();
+  const workspaceId = context.workspace.id;
+  const count = (table: string) => admin.from(table).select("id", { count: "exact", head: true }).eq("workspace_id", workspaceId);
+  const [created, published, drafts, requests, users, accounts] = await Promise.all([
+    count("socialmedia_posts").gte("created_at", periodStart).lt("created_at", nextPeriod),
+    count("socialmedia_posts").eq("status", "published").gte("published_at", periodStart).lt("published_at", nextPeriod),
+    count("socialmedia_ai_generations").gte("created_at", periodStart).lt("created_at", nextPeriod),
+    admin.from("socialmedia_workspace_usage_monthly").select("api_requests").eq("workspace_id", workspaceId).eq("period_start", periodStart).maybeSingle(),
+    count("socialmedia_users"),
+    count("socialmedia_social_accounts").eq("status", "connected"),
   ]);
-
-  const row = Array.isArray(usage) ? usage[0] : usage;
-  const usageUnavailable = Boolean(usageError);
-  const postsCreated = Number(row?.posts_created ?? 0);
-  const postsPublished = Number(row?.posts_published ?? 0);
-  const aiGenerations = Number(row?.ai_generations ?? 0);
-  const apiRequests = Number(row?.api_requests ?? 0);
+  const usageUnavailable = [created, published, drafts, requests, users, accounts].some((result) => result.error);
+  const postsCreated = created.count ?? 0;
+  const postsPublished = published.count ?? 0;
+  const aiGenerations = drafts.count ?? 0;
+  const apiRequests = Number(requests.data?.api_requests ?? 0);
 
   return (
     <div className="space-y-6">
@@ -54,8 +61,8 @@ export default async function UsagePage() {
         <CardContent>
           <ul className="space-y-5">
             <Limit label="Posts this month" used={postsCreated} limit={context.plan.unlimited_publishing ? null : context.plan.monthly_post_limit} />
-            <Limit label="Publishing users" used={userCount ?? 0} limit={context.plan.max_users} />
-            <Limit label="Connected accounts" used={accountCount ?? 0} limit={context.plan.max_social_accounts} />
+            <Limit label="Publishing users" used={users.count ?? 0} limit={context.plan.max_users} />
+            <Limit label="Connected accounts" used={accounts.count ?? 0} limit={context.plan.max_social_accounts} />
           </ul>
         </CardContent>
       </Card>

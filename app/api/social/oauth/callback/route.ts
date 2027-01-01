@@ -1,3 +1,4 @@
+import { isWorkspaceOwner } from "@/lib/workspace/membership";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
@@ -61,6 +62,7 @@ export async function GET(request: Request) {
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims?.sub;
   if (!userId) return NextResponse.redirect(new URL("/auth/login", request.url));
+  if (!(await isWorkspaceOwner(String(userId)))) return NextResponse.redirect(new URL("/dashboard", request.url));
 
   const { data: ownerProfile } = await supabase.from("socialmedia_profiles").select("workspace_id").eq("id", String(userId)).maybeSingle();
   if (!ownerProfile?.workspace_id) return NextResponse.redirect(new URL("/users?error=workspace", request.url));

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getActiveMembership } from "@/lib/workspace/membership";
 import { syncAnalyticsForProfile } from "@/lib/analytics/sync";
 
 export const maxDuration = 60;
@@ -9,7 +10,9 @@ export async function POST() {
   const supabase = await createClient();
   const { data: claims, error } = await supabase.auth.getClaims();
   if (error || !claims?.claims?.sub) return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
-  const profileId = String(claims.claims.sub);
+  const membership = await getActiveMembership(String(claims.claims.sub));
+  if (!membership || membership.role === "viewer") return NextResponse.json({ ok: false, error: "You cannot update the numbers in this workspace." }, { status: 403 });
+  const profileId = membership.ownerId;
   const admin = createAdminClient();
 
   // The analytics sync table was introduced after the provider snapshot tables.

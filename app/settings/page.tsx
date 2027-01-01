@@ -29,9 +29,10 @@ export default async function SettingsPage() {
     ? profile.default_posting_preferences as { autoSaveDrafts?: boolean; defaultStatus?: "draft" | "scheduled" }
     : {};
 
+  const isOwner = workspaceContext.workspace.owner_profile_id === userId;
   const sections = [
     { title: "Profile", text: "How your name appears in the app", body: <ProfileForm action={updateProfile} displayName={profile?.display_name ?? ""} /> },
-    { title: "Workspace", text: "The name and time zone used for every schedule", body: <WorkspaceForm action={updateWorkspace} workspaceName={workspaceContext.workspace.name} timezone={profile?.timezone ?? "Asia/Kolkata"} autoSaveDrafts={preferences.autoSaveDrafts ?? true} defaultStatus={preferences.defaultStatus ?? "draft"} /> },
+    ...(isOwner ? [{ title: "Workspace", text: "The name and time zone used for every schedule", body: <WorkspaceForm action={updateWorkspace} workspaceName={workspaceContext.workspace.name} timezone={profile?.timezone ?? "Asia/Kolkata"} autoSaveDrafts={preferences.autoSaveDrafts ?? true} defaultStatus={preferences.defaultStatus ?? "draft"} /> }] : []),
     { title: "Email", text: "Used to log in and for alerts about failed posts", body: <AccountSecurityForm action={updateEmail} currentEmail={email} /> },
     { title: "Password", text: "Use one you do not use anywhere else", body: <PasswordForm action={updateAccountPassword} /> },
     { title: "Delete account", text: "Removes your profile, channels and posts from OmniSocial", body: <DeleteAccountForm action={deleteAccount} /> },

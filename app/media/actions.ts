@@ -3,18 +3,20 @@
 import { findUnusedPaths } from "@/lib/media/unused";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadPostMedia } from "@/lib/media/post-media";
-import { createClient } from "@/lib/supabase/server";
+import { getActor, VIEW_ONLY } from "@/lib/workspace/actor";
 
 const BUCKET = "social-media-assets";
 // Uploads are stored as "<uuid>-<original name>".
 const UPLOAD_PREFIX = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}-/i;
 
 async function requireUser() {
-  const supabase = await createClient();
-  const { data: claims, error } = await supabase.auth.getClaims();
-  const userId = claims?.claims?.sub;
-  if (error || !userId) throw new Error("Your session has expired. Please sign in again.");
-  return String(userId);
+  return (await getActor()).profileId;
+}
+
+async function requireEditor() {
+  const { profileId, canEdit } = await getActor();
+  if (!canEdit) throw new Error(VIEW_ONLY);
+  return profileId;
 }
 
 function ownedPath(userId: string, path: string) {
@@ -45,7 +47,7 @@ export async function createMediaPreviewUrl(path: string) {
 }
 
 export async function deleteMediaFile(path: string) {
-  const userId = await requireUser();
+  const userId = await requireEditor();
   if (!ownedPath(userId, path)) throw new Error("You do not have access to this media file.");
 
   const admin = createAdminClient();
@@ -56,7 +58,7 @@ export async function deleteMediaFile(path: string) {
 
 /** Deletes the given files, leaving out any that a post uses by now. */
 export async function deleteUnusedMedia(paths: string[]) {
-  const userId = await requireUser();
+  const userId = await requireEditor();
   const wanted = [...new Set(paths)].slice(0, 1000);
   if (!wanted.length || wanted.some((path) => typeof path !== "string" || !ownedPath(userId, path))) throw new Error("You do not have access to these media files.");
 

@@ -1,11 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 
-import { normalizeTimeZone, zonedDateTimeToUtc } from "@/lib/scheduling/timezone";
-import { createClient } from "@/lib/supabase/server";
+import { zonedDateTimeToUtc } from "@/lib/scheduling/timezone";
+import { getActor, VIEW_ONLY } from "@/lib/workspace/actor";
 
 const schema = z.object({
   postId: z.string().uuid(),
@@ -21,14 +20,11 @@ export async function reschedulePost(_previous: RescheduleState, formData: FormD
   });
   if (!parsed.success) return { ok: false, message: "Choose a valid future date and time." };
 
-  const supabase = await createClient();
-  const { data: claims, error: claimsError } = await supabase.auth.getClaims();
-  const userId = claims?.claims?.sub;
-  if (claimsError || !userId) redirect("/auth/login");
+  const { supabase, profileId: userId, canEdit, timezone } = await getActor();
+  if (!canEdit) return { ok: false, message: VIEW_ONLY };
 
-  const [{ data: profile }, { data: post, error: postError }, { data: platformRows, error: platformError }] = await Promise.all([
-    supabase.from("socialmedia_profiles").select("timezone").eq("id", String(userId)).maybeSingle(),
-    supabase.from("socialmedia_posts").select("id, status, scheduled_at").eq("id", parsed.data.postId).eq("profile_id", String(userId)).maybeSingle(),
+  const [{ data: post, error: postError }, { data: platformRows, error: platformError }] = await Promise.all([
+    supabase.from("socialmedia_posts").select("id, status, scheduled_at").eq("id", parsed.data.postId).eq("profile_id", userId).maybeSingle(),
     supabase.from("socialmedia_post_platforms").select("id, status, needs_check").eq("post_id", parsed.data.postId),
   ]);
 
@@ -44,7 +40,6 @@ export async function reschedulePost(_previous: RescheduleState, formData: FormD
     return { ok: false, message: "One channel may already have this post. Open the post and check that first." };
   }
 
-  const timezone = normalizeTimeZone(profile?.timezone);
   const scheduledDate = zonedDateTimeToUtc(parsed.data.scheduledAtLocal, timezone);
   if (!scheduledDate || scheduledDate.getTime() <= Date.now()) {
     return { ok: false, message: "The new scheduled time must be valid and in the future." };
@@ -55,7 +50,7 @@ export async function reschedulePost(_previous: RescheduleState, formData: FormD
     .from("socialmedia_posts")
     .update({ scheduled_at: scheduledAt, status: "scheduled" })
     .eq("id", parsed.data.postId)
-    .eq("profile_id", String(userId))
+    .eq("profile_id", userId)
     .eq("status", "scheduled");
 
   if (postUpdateError) return { ok: false, message: "The post could not be rescheduled." };

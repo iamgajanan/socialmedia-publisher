@@ -44,6 +44,7 @@ export async function updateSession(request: NextRequest) {
 
   const isPublicRoute =
     PUBLIC_PAGES.has(request.nextUrl.pathname) ||
+    request.nextUrl.pathname.startsWith("/team/join/") ||
     request.nextUrl.pathname.startsWith("/auth") || request.nextUrl.pathname.startsWith("/api/cron") || request.nextUrl.pathname === "/api/jobs/run";
 
   if (!isPublicRoute && !user) {

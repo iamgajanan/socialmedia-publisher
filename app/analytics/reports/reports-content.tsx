@@ -1,5 +1,4 @@
 import { FileText } from "lucide-react";
-import { redirect } from "next/navigation";
 
 import { ReportDownload } from "@/components/analytics/report-download";
 import { EmptyState } from "@/components/common/empty-state";
@@ -9,17 +8,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { dailyTotals } from "@/lib/analytics/daily";
 import { formatMetric } from "@/lib/analytics/format";
 import { addDays, dayKey, formatDay } from "@/lib/scheduling/calendar";
-import { normalizeTimeZone } from "@/lib/scheduling/timezone";
-import { createClient } from "@/lib/supabase/server";
+import { getActor } from "@/lib/workspace/actor";
 
 export default async function ReportsContent() {
-  const supabase = await createClient();
-  const { data: claims } = await supabase.auth.getClaims();
-  if (!claims?.claims?.sub) redirect("/auth/login");
-
-  const profileId = String(claims.claims.sub);
-  const { data: profile } = await supabase.from("socialmedia_profiles").select("timezone").eq("id", profileId).maybeSingle();
-  const timeZone = normalizeTimeZone(profile?.timezone);
+  const { supabase, profileId, timezone: timeZone } = await getActor();
   const today = dayKey(new Date(), timeZone);
   const { data: rows } = await supabase
     .from("socialmedia_post_analytics")

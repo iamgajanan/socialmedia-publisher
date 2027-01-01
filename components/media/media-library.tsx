@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Image as ImageIcon, Play, Search } from "lucide-react";
 
 import { deleteMediaFile, deleteUnusedMedia } from "@/app/media/actions";
+import { CanEdit } from "@/components/dashboard/access";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { EmptyState } from "@/components/common/empty-state";
 import { PrivateMedia } from "@/components/media/media-strip";
@@ -89,7 +90,7 @@ export function MediaLibrary({ initialFiles, unusedPaths = [] }: { initialFiles:
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-0 flex-1 sm:max-w-sm"><Search aria-hidden className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" strokeWidth={1.6} /><Input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setShown(PAGE); }} placeholder="Search" aria-label="Search media by name or type" className="bg-card pl-9" /></div>
+        <div className="relative w-full min-w-0 sm:w-auto sm:max-w-sm sm:flex-1"><Search aria-hidden className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" strokeWidth={1.6} /><Input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setShown(PAGE); }} placeholder="Search" aria-label="Search media by name or type" className="bg-card pl-9" /></div>
         <Select value={sort} onValueChange={(value) => setSort(value as SortMode)}><SelectTrigger aria-label="Sort" className="w-36 bg-card"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="newest">Newest first</SelectItem><SelectItem value="oldest">Oldest first</SelectItem><SelectItem value="name">By name</SelectItem></SelectContent></Select>
         <Select value={show} onValueChange={(value) => { setShow(value as "all" | "unused"); setShown(PAGE); }}><SelectTrigger aria-label="Show" className="w-36 bg-card"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All files</SelectItem><SelectItem value="unused">Unused files</SelectItem></SelectContent></Select>
         <p className="w-full text-sm text-muted-foreground tabular-nums sm:ml-auto sm:w-auto">{files.length} {files.length === 1 ? "file" : "files"}, {size(total)}</p>
@@ -98,7 +99,7 @@ export function MediaLibrary({ initialFiles, unusedPaths = [] }: { initialFiles:
       {show === "unused" && filtered.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3">
           <p className="text-sm text-muted-foreground tabular-nums">{filtered.length} {filtered.length === 1 ? "file is" : "files are"} not in any post, {size(filtered.reduce((sum, file) => sum + file.size, 0))}</p>
-          <ConfirmDialog trigger={<Button variant="outline" size="sm" disabled={busy !== null}>{busy === "unused" && <Spinner />}Delete these files</Button>} title={filtered.length === 1 ? "Delete 1 unused file?" : `Delete ${filtered.length} unused files?`} description="They are removed for good. Files used in a draft, scheduled or published post are kept." confirmLabel="Delete files" destructive onConfirm={() => void removeUnused(filtered)} />
+          <CanEdit><ConfirmDialog trigger={<Button variant="outline" size="sm" disabled={busy !== null}>{busy === "unused" && <Spinner />}Delete these files</Button>} title={filtered.length === 1 ? "Delete 1 unused file?" : `Delete ${filtered.length} unused files?`} description="They are removed for good. Files used in a draft, scheduled or published post are kept." confirmLabel="Delete files" destructive onConfirm={() => void removeUnused(filtered)} /></CanEdit>
         </div>
       )}
 
@@ -127,7 +128,7 @@ export function MediaLibrary({ initialFiles, unusedPaths = [] }: { initialFiles:
               <DialogHeader className="min-w-0 pr-8"><DialogTitle className="truncate">{cleanName(selected.name)}</DialogTitle><DialogDescription>{date(selected.createdAt)}, {size(selected.size)}</DialogDescription></DialogHeader>
               <div className="flex justify-center overflow-hidden rounded-lg bg-muted"><PrivateMedia key={selected.path} path={selected.path} type={selected.type} alt={cleanName(selected.name)} controls className="max-h-[60vh] min-h-48 max-w-full min-w-48 object-contain" /></div>
               <div className="flex justify-end">
-                <ConfirmDialog trigger={<Button variant="outline" size="sm" disabled={busy !== null}>{busy && <Spinner />}Delete file</Button>} title="Delete this file?" description="It is removed for good. Drafts and scheduled posts that use it can no longer send it." confirmLabel="Delete file" destructive onConfirm={() => void remove(selected)} />
+                <CanEdit><ConfirmDialog trigger={<Button variant="outline" size="sm" disabled={busy !== null}>{busy && <Spinner />}Delete file</Button>} title="Delete this file?" description="It is removed for good. Drafts and scheduled posts that use it can no longer send it." confirmLabel="Delete file" destructive onConfirm={() => void remove(selected)} /></CanEdit>
               </div>
             </>
           )}

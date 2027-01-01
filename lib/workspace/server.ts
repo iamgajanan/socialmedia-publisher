@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { createClient } from "@/lib/supabase/server";
+import { getActiveMembership } from "@/lib/workspace/membership";
 import { isMissingWorkspaceBrandingColumn, normalizeWorkspaceBranding } from "@/lib/workspace/branding-core";
 
 export type WorkspaceRole = "owner" | "admin" | "member" | "viewer";
@@ -29,6 +30,9 @@ export async function getCurrentWorkspace() {
     .eq("id", profileId)
     .maybeSingle();
   if (profileError) throw new Error(profileError.message);
+  // Moves someone who left a team back to their own workspace.
+  const active = await getActiveMembership(profileId);
+  if (active && profile) profile.workspace_id = active.workspaceId;
   if (!profile?.workspace_id) throw new Error("Your workspace has not been initialized yet.");
 
   const { data: membership, error: membershipError } = await supabase
@@ -85,6 +89,6 @@ export async function getCurrentWorkspace() {
 
 export async function requireWorkspaceAdmin() {
   const context = await getCurrentWorkspace();
-  if (!("owner" === context.membership.role || "admin" === context.membership.role)) redirect("/settings");
+  if (context.workspace.owner_profile_id !== context.profileId) redirect("/settings");
   return context;
 }

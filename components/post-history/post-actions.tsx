@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Copy, Ellipsis, PenLine, RotateCcw, Send, Trash2 } from "lucide-react";
 
 import { deletePost, duplicatePost, queuePublishNow, retryPost, type PostActionState } from "@/app/post-history/actions";
+import { useAccess } from "@/components/dashboard/access";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -19,6 +20,7 @@ export function PostActions({ postId, status, destinations, leaveOnDelete = fals
   const [confirm, setConfirm] = useState<Confirm>(null);
   const { toast } = useToast();
   const router = useRouter();
+  const { canEdit } = useAccess();
   const editable = status !== "published" && status !== "publishing";
 
   function run(action: ServerAction, done?: () => void) {
@@ -31,6 +33,8 @@ export function PostActions({ postId, status, destinations, leaveOnDelete = fals
       if (result.ok) done?.();
     });
   }
+
+  if (!canEdit) return null;
 
   return (
     <>

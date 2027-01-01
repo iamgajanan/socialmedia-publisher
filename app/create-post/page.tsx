@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { isPlatformAvailable } from "@/lib/social/availability";
 import { platformName } from "@/lib/social/platforms";
 import { loadBestTimes } from "@/lib/analytics/load-best-time";
-import { createClient } from "@/lib/supabase/server";
+import { getActor } from "@/lib/workspace/actor";
 import { getLoginState } from "@/lib/social/token-lifecycle";
 import { connectHref } from "@/lib/social/youtube-connect";
 
@@ -39,24 +39,18 @@ async function CreatePostContent({ searchParams }: CreatePostPageProps) {
   const params = await searchParams;
   const requestedUser = typeof params.user === "string" ? params.user : null;
 
-  const supabase = await createClient();
-  const { data: claims, error: claimsError } = await supabase.auth.getClaims();
-  if (claimsError || !claims?.claims?.sub) redirect("/auth/login");
-  const profileId = String(claims.claims.sub);
-
-  const { data: profile } = await supabase.from("socialmedia_profiles").select("timezone, workspace_id").eq("id", profileId).maybeSingle();
-  if (!profile?.workspace_id) redirect("/users");
+  const { supabase, profileId, workspaceId, canEdit, isOwner, timezone } = await getActor();
+  if (!canEdit) redirect("/dashboard");
 
   const { data: users, error: usersError } = await supabase
     .from("socialmedia_users")
     .select("id, name")
-    .eq("workspace_id", profile.workspace_id)
+    .eq("workspace_id", workspaceId)
     .order("created_at", { ascending: true });
   if (usersError) throw new Error(usersError.message);
-  if (!users?.length) redirect("/users");
+  if (!users?.length) redirect(isOwner ? "/users" : "/dashboard");
 
   const activeUser = users.find((user) => user.id === requestedUser) ?? users[0];
-  const timezone = profile.timezone || "Asia/Kolkata";
 
   const [{ data: accounts }, { data: attentionAccounts }, bestTimes] = await Promise.all([
     supabase
@@ -88,10 +82,10 @@ async function CreatePostContent({ searchParams }: CreatePostPageProps) {
         <PostComposer key={activeUser.id} accounts={connectedAccounts} timezone={timezone} bestTimes={bestTimes} />
       ) : attention.length > 0 ? (
         <EmptyState icon={Link2} title={`Log in again for ${activeUser.name}`} description="The logins for these channels have run out, so posts cannot reach them">
-          {attention.filter((account) => isPlatformAvailable(account.platform)).map((account, index) => <Button key={account.id} asChild variant={index === 0 ? "default" : "outline"}><a href={connectHref(account.platform, activeUser.id)}>Reconnect {platformName(account.platform)}</a></Button>)}
+          {isOwner && attention.filter((account) => isPlatformAvailable(account.platform)).map((account, index) => <Button key={account.id} asChild variant={index === 0 ? "default" : "outline"}><a href={connectHref(account.platform, activeUser.id)}>Reconnect {platformName(account.platform)}</a></Button>)}
         </EmptyState>
       ) : (
-        <EmptyState icon={Link2} title={`Connect a channel for ${activeUser.name}`} description="You need at least one place to send the post"><Button asChild><Link href={`/connect-accounts?user=${encodeURIComponent(activeUser.id)}`}>Connect a channel</Link></Button></EmptyState>
+        <EmptyState icon={Link2} title={`Connect a channel for ${activeUser.name}`} description="You need at least one place to send the post">{isOwner && <Button asChild><Link href={`/connect-accounts?user=${encodeURIComponent(activeUser.id)}`}>Connect a channel</Link></Button>}</EmptyState>
       )}
     </div>
   );

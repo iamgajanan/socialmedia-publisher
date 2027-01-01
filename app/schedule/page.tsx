@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { CalendarDays, ChevronLeft, ChevronRight, CircleAlert } from "lucide-react";
-import { redirect } from "next/navigation";
 
 import { DeliveryTrail, StatusDot, statusLabel } from "@/components/common/delivery";
 import { EmptyState } from "@/components/common/empty-state";
@@ -11,8 +10,7 @@ import { Card } from "@/components/ui/card";
 import { loadCalendarPosts, type CalendarPost } from "@/lib/posts/deliveries";
 import { addDays, dayKey, formatDay, formatTime, monthDays, parseMonth, shiftMonth, startOfDay } from "@/lib/scheduling/calendar";
 import { toLocalInput } from "@/lib/scheduling/local-input";
-import { normalizeTimeZone } from "@/lib/scheduling/timezone";
-import { createClient } from "@/lib/supabase/server";
+import { getActor } from "@/lib/workspace/actor";
 import { cn } from "@/lib/utils";
 
 export const instant = false;
@@ -22,18 +20,12 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MAX_PER_DAY = 3;
 
 export default async function SchedulePage({ searchParams }: { searchParams: Promise<{ month?: string; day?: string }> }) {
-  const supabase = await createClient();
-  const { data: claims, error: claimsError } = await supabase.auth.getClaims();
-  if (claimsError || !claims?.claims?.sub) redirect("/auth/login");
-
-  const userId = String(claims.claims.sub);
+  const { supabase, profileId, canEdit, timezone: timeZone } = await getActor();
   const params = await searchParams;
-  const { data: profile } = await supabase.from("socialmedia_profiles").select("timezone").eq("id", userId).maybeSingle();
-  const timeZone = normalizeTimeZone(profile?.timezone);
   const today = dayKey(new Date(), timeZone);
   const month = parseMonth(params.month, today);
   const days = monthDays(month);
-  const posts = await loadCalendarPosts(supabase, userId, startOfDay(days[0], timeZone), startOfDay(addDays(days[days.length - 1], 1), timeZone)).catch(() => null);
+  const posts = await loadCalendarPosts(supabase, profileId, startOfDay(days[0], timeZone), startOfDay(addDays(days[days.length - 1], 1), timeZone)).catch(() => null);
   const byDay = new Map<string, CalendarPost[]>();
   for (const post of posts ?? []) {
     const key = dayKey(post.at, timeZone);
@@ -64,7 +56,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
                     <span className={cn("inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1 text-sm tabular-nums", day === today ? "bg-primary font-medium text-primary-foreground" : outside && "text-muted-foreground")}><span className="sr-only">{formatDay(day, { weekday: "long", month: "long" })} </span>{Number(day.slice(8))}</span>
                     <div className="mt-1 space-y-1">
                       {shown.map((post) => (
-                        <CalendarPostLink key={post.id} href={`/post-history/${post.id}`} move={post.status === "scheduled" ? { id: post.id, day, time: toLocalInput(post.at, timeZone).slice(11) } : null} title={`${post.content.slice(0, 140)} (${statusLabel(post.status)})`} className="flex min-w-0 items-center gap-1.5 rounded-md bg-muted px-1.5 py-1 text-xs transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
+                        <CalendarPostLink key={post.id} href={`/post-history/${post.id}`} move={canEdit && post.status === "scheduled" ? { id: post.id, day, time: toLocalInput(post.at, timeZone).slice(11) } : null} title={`${post.content.slice(0, 140)} (${statusLabel(post.status)})`} className="flex min-w-0 items-center gap-1.5 rounded-md bg-muted px-1.5 py-1 text-xs transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
                           <StatusDot status={post.status} /><span className="shrink-0 text-muted-foreground tabular-nums">{formatTime(post.at, timeZone)}</span><span className="truncate">{post.content}</span>
                         </CalendarPostLink>
                       ))}
@@ -85,9 +77,9 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
                 </ul>
               </section>
             ))}
-            {!inMonth.length && <EmptyState icon={CalendarDays} title="Nothing this month" description="Schedule a post and it appears on its day"><Button asChild><Link href="/create-post">Write a post</Link></Button></EmptyState>}
+            {!inMonth.length && <EmptyState icon={CalendarDays} title="Nothing this month" description="Schedule a post and it appears on its day">{canEdit && <Button asChild><Link href="/create-post">Write a post</Link></Button>}</EmptyState>}
           </div>
-          <p className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">{["scheduled", "publishing", "published", "failed"].map((status) => <span key={status} className="flex items-center gap-2"><StatusDot status={status} />{statusLabel(status)}</span>)}<span className="ml-auto hidden md:block">Drag a scheduled post to move it to another day</span></p>
+          <p className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">{["scheduled", "publishing", "published", "failed"].map((status) => <span key={status} className="flex items-center gap-2"><StatusDot status={status} />{statusLabel(status)}</span>)}{canEdit && <span className="ml-auto hidden md:block">Drag a scheduled post to move it to another day</span>}</p>
         </>
       )}
     </div>

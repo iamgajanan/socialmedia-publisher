@@ -1,3 +1,3 @@
-import WorkspaceLayout from "@/components/dashboard/workspace-layout";
+import OwnerLayout from "@/components/dashboard/owner-layout";
 
-export default WorkspaceLayout;
+export default OwnerLayout;
