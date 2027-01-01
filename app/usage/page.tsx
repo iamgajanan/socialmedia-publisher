@@ -2,17 +2,14 @@ import { PageHeader, Stat, StatRow } from "@/components/common/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { formatDay } from "@/lib/scheduling/calendar";
+import { dayKey, formatDay, shiftMonth, startOfDay } from "@/lib/scheduling/calendar";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getActor } from "@/lib/workspace/actor";
 import { getCurrentWorkspace } from "@/lib/workspace/server";
 
 export const instant = false;
 export const metadata = { title: "Usage | OmniSocial" };
 
-function monthStart() {
-  const now = new Date();
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString().slice(0, 10);
-}
 
 function Limit({ label, used, limit }: { label: string; used: number; limit: number | null }) {
   const percent = limit === null ? 0 : Math.min(100, (used / Math.max(1, limit)) * 100);
@@ -26,16 +23,20 @@ function Limit({ label, used, limit }: { label: string; used: number; limit: num
 
 export default async function UsagePage() {
   const context = await getCurrentWorkspace();
-  const periodStart = monthStart();
-  const nextPeriod = new Date(Date.UTC(Number(periodStart.slice(0, 4)), Number(periodStart.slice(5, 7)), 1)).toISOString();
+  const { timezone } = await getActor();
+  // Posts are counted in the workspace's own month. API calls are stored per UTC month.
+  const month = dayKey(new Date(), timezone).slice(0, 7);
+  const periodStart = `${month}-01`;
+  const from = startOfDay(periodStart, timezone);
+  const to = startOfDay(`${shiftMonth(month, 1)}-01`, timezone);
   // Membership is checked by getCurrentWorkspace. Assistant drafts and API calls are only readable by the server.
   const admin = createAdminClient();
   const workspaceId = context.workspace.id;
   const count = (table: string) => admin.from(table).select("id", { count: "exact", head: true }).eq("workspace_id", workspaceId);
   const [created, published, drafts, requests, users, accounts] = await Promise.all([
-    count("socialmedia_posts").gte("created_at", periodStart).lt("created_at", nextPeriod),
-    count("socialmedia_posts").eq("status", "published").gte("published_at", periodStart).lt("published_at", nextPeriod),
-    count("socialmedia_ai_generations").gte("created_at", periodStart).lt("created_at", nextPeriod),
+    count("socialmedia_posts").gte("created_at", from).lt("created_at", to),
+    count("socialmedia_posts").eq("status", "published").gte("published_at", from).lt("published_at", to),
+    count("socialmedia_ai_generations").gte("created_at", from).lt("created_at", to),
     admin.from("socialmedia_workspace_usage_monthly").select("api_requests").eq("workspace_id", workspaceId).eq("period_start", periodStart).maybeSingle(),
     count("socialmedia_users"),
     count("socialmedia_social_accounts").eq("status", "connected"),

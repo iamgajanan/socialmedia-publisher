@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { consumeRateLimit, requestFingerprint } from "@/lib/security/rate-limit";
 import { pendingInvitePath } from "@/lib/workspace/invite-cookie";
+import { isLeakedPassword, LEAKED_PASSWORD } from "@/lib/security/leaked-password";
 import { z } from "zod";
 
 type AuthState = { error: string | null };
@@ -43,6 +44,7 @@ export async function signUp(_previousState: AuthState, formData: FormData): Pro
   if (!email || !password) return { error: "Email and password are required." };
   if (password !== repeatPassword) return { error: "Passwords do not match." };
   if (password.length < 8) return { error: "Password must be at least 8 characters." };
+  if (await isLeakedPassword(password)) return { error: LEAKED_PASSWORD };
 
   const supabase = await createClient();
   const origin = await getOrigin();
@@ -80,6 +82,7 @@ export async function updatePassword(_previousState: AuthState, formData: FormDa
   if (!(await consumeRateLimit(`password-update:ip:${await requestFingerprint()}`, 5, 600))) return { error: "Too many password-update attempts. Please try again later." };
   const password = String(formData.get("password") ?? "");
   if (password.length < 8) return { error: "Password must be at least 8 characters." };
+  if (await isLeakedPassword(password)) return { error: LEAKED_PASSWORD };
   const supabase = await createClient();
   const { error } = await supabase.auth.updateUser({ password });
   if (error) return { error: error.message };

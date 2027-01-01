@@ -12,7 +12,7 @@ function getSupabaseConfig() {
 
 // Readable without a session. OAuth reviewers and users must be able to open
 // the legal pages before signing in. Matched exactly, not by prefix.
-const PUBLIC_PAGES = new Set(["/", "/privacy", "/terms"]);
+const PUBLIC_PAGES = new Set(["/", "/privacy", "/terms", "/help"]);
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
