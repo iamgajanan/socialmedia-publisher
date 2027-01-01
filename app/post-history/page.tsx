@@ -1,26 +1,23 @@
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, FileEdit, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleAlert, FileText } from "lucide-react";
 import { redirect } from "next/navigation";
 
-import { HistoryFilters, HistoryList } from "@/components/post-history/history-list";
-import { Badge } from "@/components/ui/badge";
+import { DeliveryTrail, PostStatus } from "@/components/common/delivery";
+import { EmptyState } from "@/components/common/empty-state";
+import { PageHeader } from "@/components/common/page-header";
+import { HistoryFilters } from "@/components/post-history/history-filters";
+import { PostActions } from "@/components/post-history/post-actions";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
+import { loadDeliveries } from "@/lib/posts/deliveries";
+import { formatDateTime } from "@/lib/scheduling/format-date-time";
 import { createClient } from "@/lib/supabase/server";
 
 export const instant = false;
+export const metadata = { title: "Posts | OmniSocial" };
 
 const PAGE_SIZE = 20;
 const VALID_STATUSES = ["draft", "scheduled", "publishing", "published", "failed", "cancelled"] as const;
-const PLATFORM_LABELS: Record<string, string> = {
-  facebook: "Facebook",
-  instagram: "Instagram",
-  threads: "Threads",
-  linkedin: "LinkedIn",
-  x: "X",
-  youtube: "YouTube",
-  tiktok: "TikTok",
-};
 
 type SearchParams = Promise<{ q?: string; status?: string; page?: string }>;
 
@@ -82,65 +79,66 @@ export default async function PostHistoryPage({ searchParams }: { searchParams: 
   }
   const { data: posts, error, count } = await postQuery.range(offset, offset + PAGE_SIZE - 1);
 
-  const postIds = (posts ?? []).map((post) => post.id);
-  const links = postIds.length
-    ? (await supabase.from("socialmedia_post_platforms").select("post_id,status,social_account_id,platform,account_platform,account_label").in("post_id", postIds)).data ?? []
-    : [];
-  const accountIds = [...new Set(links.map((link) => link.social_account_id).filter((id): id is string => Boolean(id)))];
-  const accounts = accountIds.length
-    ? (await supabase.from("socialmedia_social_accounts").select("id,platform,account_name").in("id", accountIds).eq("profile_id", userId)).data ?? []
-    : [];
-  const userIds = [...new Set((posts ?? []).map((post) => post.socialmedia_user_id).filter((id): id is string => Boolean(id)))];
-  const publishingUsers = userIds.length
-    ? (await supabase.from("socialmedia_users").select("id,name").in("id", userIds)).data ?? []
-    : [];
-
-  const accountMap = new Map(accounts.map((account) => [account.id, account]));
-  const userMap = new Map(publishingUsers.map((publishingUser) => [publishingUser.id, publishingUser.name]));
-  const history = (posts ?? []).map((post) => ({
-    ...post,
-    publishing_user_name: userMap.get(post.socialmedia_user_id ?? "") ?? "Default",
-    platforms: links
-      .filter((link) => link.post_id === post.id)
-      .map((link) => ({
-        platform: PLATFORM_LABELS[link.platform ?? link.account_platform ?? accountMap.get(link.social_account_id)?.platform ?? ""] ?? link.platform ?? link.account_platform ?? "Platform",
-        account_name: accountMap.get(link.social_account_id)?.account_name ?? link.account_label ?? "Disconnected account",
-        status: link.status,
-      })),
-  }));
-
-  const profileResult = await supabase.from("socialmedia_profiles").select("timezone").eq("id", userId).maybeSingle();
+  const rows = posts ?? [];
+  const userIds = [...new Set(rows.map((post) => post.socialmedia_user_id).filter((id): id is string => Boolean(id)))];
+  const [deliveries, publishingUsers, profile] = await Promise.all([
+    loadDeliveries(supabase, userId, rows.map((post) => post.id)),
+    userIds.length ? supabase.from("socialmedia_users").select("id,name").in("id", userIds) : { data: [] },
+    supabase.from("socialmedia_profiles").select("timezone").eq("id", userId).maybeSingle(),
+  ]);
+  const userNames = new Map((publishingUsers.data ?? []).map((user) => [user.id, user.name]));
+  const timezone = profile.data?.timezone;
   const totalPages = Math.max(1, Math.ceil((count ?? 0) / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
+  const filtered = Boolean(query || safeStatus);
+
+  function when(post: (typeof rows)[number]) {
+    if (post.published_at) return `Published ${formatDateTime(post.published_at, timezone)}`;
+    if (post.status === "scheduled" && post.scheduled_at) return `Goes out ${formatDateTime(post.scheduled_at, timezone)}`;
+    return `Created ${formatDateTime(post.created_at, timezone)}`;
+  }
 
   return (
-    <div className="space-y-8">
-      <section>
-        <Badge variant="secondary"><FileEdit className="mr-1.5 size-3.5" />Post history</Badge>
-        <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Post history</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Search, inspect, edit, duplicate, retry, queue, reschedule, and remove your posts.</p>
-      </section>
-
+    <div className="space-y-6">
+      <PageHeader title="Posts" description="Everything you have written, and how far each post got" />
       <HistoryFilters query={query} status={safeStatus} />
       {error ? (
-        <Card><CardContent className="p-6 text-sm text-destructive">Post history could not be loaded.</CardContent></Card>
-      ) : history.length ? (
+        <EmptyState icon={CircleAlert} title="Your posts could not be loaded" description="Refresh the page to try again" />
+      ) : rows.length ? (
         <>
-          <HistoryList posts={history} timezone={profileResult.data?.timezone ?? null} />
+          <Card className="gap-0 overflow-hidden py-0">
+            <ul className="divide-y">
+              {rows.map((post) => (
+                <li key={post.id} className="relative flex items-start gap-3 px-4 py-4 transition-colors hover:bg-muted/50 sm:px-5 lg:items-center lg:gap-6">
+                  <div className="min-w-0 flex-1 lg:flex lg:items-center lg:gap-6">
+                    <div className="min-w-0 flex-1">
+                      <Link href={`/post-history/${post.id}`} className="line-clamp-2 text-sm leading-5 outline-none after:absolute after:inset-0 focus-visible:underline">{post.content?.trim() || "Untitled post"}</Link>
+                      <p className="mt-1 text-xs text-muted-foreground tabular-nums">{when(post)}{userNames.has(post.socialmedia_user_id ?? "") ? `, as ${userNames.get(post.socialmedia_user_id ?? "")}` : ""}</p>
+                    </div>
+                    <div className="mt-3 flex items-center justify-between gap-4 lg:mt-0 lg:w-80">
+                      <DeliveryTrail deliveries={deliveries.get(post.id) ?? []} max={5} />
+                      <PostStatus status={post.status} className="lg:w-24" />
+                    </div>
+                  </div>
+                  <div className="relative z-10 -my-1"><PostActions postId={post.id} status={post.status} destinations={deliveries.get(post.id)?.length ?? 0} /></div>
+                </li>
+              ))}
+            </ul>
+          </Card>
           {totalPages > 1 && (
-            <div className="flex items-center justify-between rounded-2xl border bg-muted/20 p-3">
-              <Button asChild variant="outline" size="sm" disabled={currentPage <= 1}>
-                <Link href={pageHref(currentPage - 1, query, safeStatus)} aria-disabled={currentPage <= 1}><ChevronLeft />Previous</Link>
-              </Button>
-              <span className="text-xs text-muted-foreground">Page {currentPage} of {totalPages} · {count ?? 0} posts</span>
-              <Button asChild variant="outline" size="sm" disabled={currentPage >= totalPages}>
-                <Link href={pageHref(currentPage + 1, query, safeStatus)} aria-disabled={currentPage >= totalPages}>Next<ChevronRight /></Link>
-              </Button>
-            </div>
+            <nav aria-label="Pages" className="flex items-center justify-between gap-3">
+              <p className="text-sm text-muted-foreground tabular-nums">Page {currentPage} of {totalPages}, {count ?? 0} posts</p>
+              <div className="flex gap-2">
+                {currentPage > 1 ? <Button asChild variant="outline" size="sm"><Link href={pageHref(currentPage - 1, query, safeStatus)}><ChevronLeft />Previous</Link></Button> : <Button variant="outline" size="sm" disabled><ChevronLeft />Previous</Button>}
+                {currentPage < totalPages ? <Button asChild variant="outline" size="sm"><Link href={pageHref(currentPage + 1, query, safeStatus)}>Next<ChevronRight /></Link></Button> : <Button variant="outline" size="sm" disabled>Next<ChevronRight /></Button>}
+              </div>
+            </nav>
           )}
         </>
+      ) : filtered ? (
+        <EmptyState icon={FileText} title="No posts match" description="Try other words or another status"><Button asChild variant="outline"><Link href="/post-history">Clear filters</Link></Button></EmptyState>
       ) : (
-        <Card className="border-dashed"><CardContent className="flex flex-col items-center justify-center px-6 py-16 text-center"><div className="flex size-14 items-center justify-center rounded-2xl bg-muted"><Search className="size-6" /></div><h2 className="mt-5 text-xl font-semibold">No posts found</h2><p className="mt-2 max-w-md text-sm leading-6 text-muted-foreground">Try a different search term or status filter.</p></CardContent></Card>
+        <EmptyState icon={FileText} title="No posts yet" description="Write one and choose where it goes"><Button asChild><Link href="/create-post">Write a post</Link></Button></EmptyState>
       )}
     </div>
   );

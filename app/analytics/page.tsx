@@ -1,19 +1,26 @@
-import { Eye, Heart, MessageCircle, MousePointerClick, Send, Share2, Users } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, BarChart3 } from "lucide-react";
 import { redirect } from "next/navigation";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { formatDateTime } from "@/lib/scheduling/format-date-time";
-import { createClient } from "@/lib/supabase/server";
+
 import { AnalyticsSyncButton } from "@/components/analytics-sync-button";
+import { TrendChart } from "@/components/analytics/trend-chart";
+import { EmptyState } from "@/components/common/empty-state";
+import { PageHeader, Stat, StatRow } from "@/components/common/page-header";
+import { PlatformIcon } from "@/components/common/platform-icon";
+import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { dailyTotals, interactionsOf, latestPerDelivery, viewsOf } from "@/lib/analytics/daily";
+import { formatMetric } from "@/lib/analytics/format";
+import { addDays, dayKey } from "@/lib/scheduling/calendar";
+import { formatDateTime } from "@/lib/scheduling/format-date-time";
+import { normalizeTimeZone } from "@/lib/scheduling/timezone";
+import { platformName } from "@/lib/social/platforms";
+import { createClient } from "@/lib/supabase/server";
 
 export const instant = false;
+export const metadata = { title: "Analytics | OmniSocial" };
 
-function sum(rows: Array<Record<string, unknown>>, key: string) {
-  return rows.reduce((total, row) => total + Number(row[key] ?? 0), 0);
-}
-function format(value: number) {
-  return new Intl.NumberFormat("en-IN", { notation: value > 9999 ? "compact" : "standard", maximumFractionDigits: 1 }).format(value);
-}
+const COLUMNS = "id,post_id,post_platform_id,platform,impressions,reach,likes,comments,shares,saves,clicks,video_views,captured_at,period_end";
 
 export default async function AnalyticsPage() {
   const supabase = await createClient();
@@ -21,88 +28,79 @@ export default async function AnalyticsPage() {
   if (!claims?.claims?.sub) redirect("/auth/login");
 
   const profileId = String(claims.claims.sub);
-  const timezone = (await supabase.from("socialmedia_profiles").select("timezone").eq("id", profileId).maybeSingle()).data?.timezone;
-  const from = new Date(Date.now() - 30 * 86400000).toISOString();
-  const [postResult, accountResult, runResult, publishedResult] = await Promise.all([
-    supabase.from("socialmedia_post_analytics")
-      .select("id,post_platform_id,platform,impressions,reach,likes,comments,shares,saves,clicks,video_views,captured_at,period_end")
-      .eq("profile_id", profileId).gte("period_end", from).order("captured_at", { ascending: false }).limit(1000),
-    supabase.from("socialmedia_account_analytics")
-      .select("id,social_account_id,platform,follower_count,impressions,reach,likes,comments,shares,saves,clicks,video_views,captured_at,period_end")
-      .eq("profile_id", profileId).gte("period_end", from).order("captured_at", { ascending: false }).limit(1000),
-    supabase.from("socialmedia_analytics_sync_runs")
-      .select("status,finished_at,metrics_written,accounts_scanned,accounts_failed,posts_scanned")
-      .eq("profile_id", profileId).order("requested_at", { ascending: false }).limit(1).maybeSingle(),
-    supabase.from("socialmedia_posts")
-      .select("id", { count: "exact", head: true })
-      .eq("profile_id", profileId)
-      .eq("status", "published"),
+  const { data: profile } = await supabase.from("socialmedia_profiles").select("timezone").eq("id", profileId).maybeSingle();
+  const timeZone = normalizeTimeZone(profile?.timezone);
+  const from = new Date(Date.now() - 30 * 86_400_000).toISOString();
+  const today = dayKey(new Date(), timeZone);
+  const days = Array.from({ length: 30 }, (_, index) => addDays(today, index - 29));
+
+  const [readings, lastRun, published] = await Promise.all([
+    supabase.from("socialmedia_post_analytics").select(COLUMNS).eq("profile_id", profileId).gte("period_end", from).order("captured_at", { ascending: false }).limit(2000),
+    supabase.from("socialmedia_analytics_sync_runs").select("status,finished_at,accounts_failed").eq("profile_id", profileId).order("requested_at", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("socialmedia_posts").select("id", { count: "exact", head: true }).eq("profile_id", profileId).eq("status", "published").gte("published_at", from),
   ]);
 
-  const latestPosts = new Map<string, NonNullable<typeof postResult.data>[number]>();
-  for (const row of postResult.data ?? []) {
-    if (!latestPosts.has(row.post_platform_id)) latestPosts.set(row.post_platform_id, row);
-  }
-  const posts = [...latestPosts.values()];
-  const accounts = accountResult.data ?? [];
+  const rows = readings.data ?? [];
+  const latest = latestPerDelivery(rows);
+  const views = latest.reduce((total, row) => total + viewsOf(row), 0);
+  const interactions = latest.reduce((total, row) => total + interactionsOf(row), 0);
+  const channels = [...new Set(latest.map((row) => row.platform))].map((platform) => {
+    const own = latest.filter((row) => row.platform === platform);
+    return { platform, views: own.reduce((total, row) => total + viewsOf(row), 0), interactions: own.reduce((total, row) => total + interactionsOf(row), 0), posts: own.length };
+  }).sort((a, b) => b.views - a.views);
+  const mostViews = Math.max(1, ...channels.map((channel) => channel.views));
 
-  const metrics = [
-    ["Impressions", sum(posts, "impressions"), Eye],
-    ["Reach", sum(posts, "reach"), Users],
-    ["Interactions", sum(posts, "likes") + sum(posts, "comments") + sum(posts, "shares") + sum(posts, "saves"), Heart],
-    ["Clicks", sum(posts, "clicks"), MousePointerClick],
-    ["Comments", sum(posts, "comments"), MessageCircle],
-    ["Shares", sum(posts, "shares"), Share2],
-    ["Published posts", publishedResult.count ?? 0, Send],
-  ] as const;
-  const platforms = [...new Set(posts.map((row) => row.platform))];
+  const top = [...latest].sort((a, b) => viewsOf(b) - viewsOf(a)).slice(0, 5);
+  const { data: topPosts } = top.length ? await supabase.from("socialmedia_posts").select("id,content").in("id", [...new Set(top.map((row) => row.post_id))]) : { data: [] };
+  const textById = new Map((topPosts ?? []).map((post) => [post.id, post.content]));
+  const updated = lastRun.data?.finished_at ? `Updated ${formatDateTime(lastRun.data.finished_at, timeZone)}` : rows[0] ? `Updated ${formatDateTime(rows[0].captured_at, timeZone)}` : "Not updated yet";
 
-  return <div className="space-y-6">
-    <header className="flex flex-col gap-4 rounded-3xl border bg-card p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-      <div>
-        <Badge variant="secondary" className="mb-2">Last 30 days</Badge>
-        <h1 className="text-3xl font-semibold tracking-tight">Analytics overview</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Latest provider snapshot for each published destination, not cumulative duplicate sync rows.</p>
-      </div>
-      <AnalyticsSyncButton />
-    </header>
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Analytics" description={`Last 30 days. ${updated}${Number(lastRun.data?.accounts_failed ?? 0) > 0 ? `, ${lastRun.data!.accounts_failed} accounts could not be read` : ""}`}><AnalyticsSyncButton /></PageHeader>
 
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-      {metrics.map(([label, value, Icon]) => <Card key={label}><CardContent className="p-5">
-        <div className="flex items-center justify-between">
-          <div className="flex size-10 items-center justify-center rounded-xl bg-accent"><Icon className="size-4" /></div>
-          <span className="text-2xl font-semibold">{label === "Published posts" || posts.length ? format(value) : "—"}</span>
-        </div>
-        <p className="mt-4 text-sm font-medium">{label}</p>
-        <p className="mt-1 text-xs text-muted-foreground">{label === "Published posts" ? "Matches Dashboard published count" : posts.length ? "Latest provider snapshots" : "No provider post snapshots yet"}</p>
-      </CardContent></Card>)}
-    </div>
+      {latest.length === 0 ? (
+        <EmptyState icon={BarChart3} title="No numbers yet" description="Publish a post, then update the numbers. They also update by themselves once a day."><Button asChild><Link href="/create-post">Write a post</Link></Button></EmptyState>
+      ) : (
+        <>
+          <StatRow>
+            <Stat label="Views" value={formatMetric(views)} note={`Across ${latest.length} ${latest.length === 1 ? "delivery" : "deliveries"}`} />
+            <Stat label="Interactions" value={formatMetric(interactions)} note="Likes, comments, shares and saves" />
+            <Stat label="Interaction rate" value={views ? `${((interactions / views) * 100).toFixed(1)}%` : "–"} note="Interactions for every 100 views" />
+            <Stat label="Posts published" value={published.count ?? 0} note="Last 30 days" />
+          </StatRow>
 
-    <section className="grid gap-5 lg:grid-cols-[1.2fr_.8fr]">
-      <Card><CardHeader><CardTitle>Platform performance</CardTitle></CardHeader><CardContent>
-        {platforms.length ? <div className="space-y-3">{platforms.map((platform) => {
-          const rows = posts.filter((row) => row.platform === platform);
-          return <div key={platform} className="rounded-2xl border p-4">
-            <div className="flex justify-between"><span className="font-medium capitalize">{platform}</span><span className="text-sm text-muted-foreground">{format(sum(rows, "impressions"))} impressions</span></div>
-            <div className="mt-2 grid grid-cols-3 gap-3 text-xs text-muted-foreground"><span>{format(sum(rows, "likes"))} likes</span><span>{format(sum(rows, "comments"))} comments</span><span>{format(sum(rows, "shares"))} shares</span></div>
-          </div>;
-        })}</div> : <p className="py-10 text-center text-sm text-muted-foreground">No provider analytics yet. Connect an account, publish a post, then sync analytics.</p>}
-      </CardContent></Card>
-
-      <Card><CardHeader><CardTitle>Sync health</CardTitle></CardHeader><CardContent>
-        {runResult.data ? <div className="space-y-4">
-          <div className="flex items-center justify-between"><span className="text-sm">Latest run</span><Badge>{runResult.data.status}</Badge></div>
-          <div className="grid grid-cols-3 gap-3 text-sm">
-            <div className="rounded-xl bg-muted/40 p-3"><p className="text-muted-foreground">Accounts</p><p className="mt-1 text-xl font-semibold">{runResult.data.accounts_scanned ?? 0}</p></div>
-            <div className="rounded-xl bg-muted/40 p-3"><p className="text-muted-foreground">Posts</p><p className="mt-1 text-xl font-semibold">{runResult.data.posts_scanned ?? 0}</p></div>
-            <div className="rounded-xl bg-muted/40 p-3"><p className="text-muted-foreground">Snapshots</p><p className="mt-1 text-xl font-semibold">{runResult.data.metrics_written ?? 0}</p></div>
+          <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+            <Card>
+              <CardHeader><CardTitle>How your posts add up</CardTitle></CardHeader>
+              <CardContent><TrendChart points={dailyTotals(rows, days, (value) => dayKey(value, timeZone))} /></CardContent>
+            </Card>
+            <Card>
+              <CardHeader><CardTitle>Views by channel</CardTitle></CardHeader>
+              <CardContent>
+                <ul className="space-y-4">
+                  {channels.map((channel, index) => (
+                    <li key={channel.platform}>
+                      <p className="flex items-center gap-2 text-sm"><PlatformIcon platform={channel.platform} className="text-muted-foreground" />{platformName(channel.platform)}<span className="ml-auto tabular-nums">{formatMetric(channel.views)}</span></p>
+                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"><div className={index === 0 ? "h-full rounded-full bg-chart-1" : "h-full rounded-full bg-chart-2"} style={{ width: `${(channel.views / mostViews) * 100}%` }} /></div>
+                      <p className="mt-1.5 text-xs text-muted-foreground tabular-nums">{channel.posts} {channel.posts === 1 ? "post" : "posts"}, {formatMetric(channel.interactions)} interactions</p>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
           </div>
-          {Number(runResult.data.accounts_failed ?? 0) > 0 && <p className="text-xs text-destructive">{runResult.data.accounts_failed} account(s) failed during the latest sync.</p>}
-          <p className="text-xs text-muted-foreground">{runResult.data.finished_at ? `Finished ${formatDateTime(runResult.data.finished_at, timezone)}` : "Run in progress"}</p>
-        </div> : <p className="py-10 text-center text-sm text-muted-foreground">No sync has run yet.</p>}
-      </CardContent></Card>
-    </section>
 
-    <p className="text-xs text-muted-foreground">{accounts.length} account snapshot rows available · provider metrics depend on the permissions granted by each platform.</p>
-  </div>;
+          <Card className="gap-0 py-0">
+            <CardHeader className="flex min-h-14 items-center justify-between gap-3 border-b py-2 *:data-[slot=card-action]:self-center [.border-b]:pb-2"><CardTitle>Most viewed</CardTitle><CardAction><Button asChild variant="ghost" size="sm"><Link href="/analytics/posts">All posts<ArrowRight /></Link></Button></CardAction></CardHeader>
+            <ol className="divide-y">
+              {top.map((row) => (
+                <li key={row.id}><Link href={`/post-history/${row.post_id}`} className="flex items-center gap-4 px-5 py-3 transition-colors outline-none hover:bg-muted/60 focus-visible:bg-muted"><PlatformIcon platform={row.platform} className="text-muted-foreground" /><span className="min-w-0 flex-1 truncate text-sm">{textById.get(row.post_id)?.trim() || "Untitled post"}</span><span className="hidden w-32 text-right text-sm text-muted-foreground tabular-nums sm:block">{formatMetric(interactionsOf(row))} interactions</span><span className="w-20 text-right text-sm tabular-nums">{formatMetric(viewsOf(row))} views</span></Link></li>
+              ))}
+            </ol>
+          </Card>
+        </>
+      )}
+    </div>
+  );
 }

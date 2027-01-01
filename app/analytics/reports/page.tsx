@@ -1,12 +1,11 @@
 import { Suspense } from "react";
+
+import { Skeleton } from "@/components/ui/skeleton";
 import ReportsContent from "./reports-content";
 
 export const instant = false;
-
-function ReportsFallback() {
-  return <div className="space-y-6"><div className="h-20 animate-pulse rounded-2xl border bg-card" /><div className="h-72 animate-pulse rounded-2xl border bg-card" /><div className="h-64 animate-pulse rounded-2xl border bg-card" /></div>;
-}
+export const metadata = { title: "Reports | OmniSocial" };
 
 export default function AnalyticsReportsPage() {
-  return <Suspense fallback={<ReportsFallback />}><ReportsContent /></Suspense>;
+  return <Suspense fallback={<div className="space-y-6" role="status" aria-label="Loading report"><Skeleton className="h-9 w-40" /><Skeleton className="h-96 w-full rounded-xl" /></div>}><ReportsContent /></Suspense>;
 }

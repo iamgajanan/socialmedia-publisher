@@ -2,7 +2,9 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
+
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Spinner } from "@/components/ui/spinner";
 
 const REFRESH_MS = 4_000;
 const STOP_AFTER_MS = 10 * 60_000;
@@ -19,5 +21,11 @@ export function PublishingRefresh() {
     return () => clearInterval(timer);
   }, [router]);
 
-  return <div role="status" className="flex items-center gap-3 rounded-2xl border border-primary/25 bg-primary/5 p-4 text-sm"><Loader2 className="size-4 shrink-0 animate-spin" /><p>Publishing now. Videos can take a few minutes. You can leave this page, and the result for each account will appear below.</p></div>;
+  return (
+    <Alert role="status">
+      <Spinner />
+      <AlertTitle>Going out now</AlertTitle>
+      <AlertDescription>Videos can take a few minutes. You can leave this page; each channel updates below when it is done.</AlertDescription>
+    </Alert>
+  );
 }

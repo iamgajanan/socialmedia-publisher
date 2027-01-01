@@ -1,25 +1,23 @@
 import Link from "next/link";
-import { ArrowLeft, FileText } from "lucide-react";
+import { ArrowLeft, ExternalLink } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 
-import { RescheduleForm } from "@/components/schedule/reschedule-form";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { createClient } from "@/lib/supabase/server";
-import { HistoryActionButtons } from "@/components/post-history/history-action-buttons";
+import { PostStatus } from "@/components/common/delivery";
+import { PageHeader } from "@/components/common/page-header";
+import { PlatformTile } from "@/components/common/platform-icon";
+import { MediaStrip } from "@/components/media/media-strip";
+import { PostActions } from "@/components/post-history/post-actions";
 import { PublishingRefresh } from "@/components/post-history/publishing-refresh";
+import { RescheduleForm } from "@/components/schedule/reschedule-form";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDateTime } from "@/lib/scheduling/format-date-time";
 import { formatHandle } from "@/lib/social/handle";
-import { PostStatusBadge } from "@/components/post-status-badge";
+import { platformName } from "@/lib/social/platforms";
+import { createClient } from "@/lib/supabase/server";
 
 export const instant = false;
-
-const PLATFORM_NAMES: Record<string, string> = { linkedin: "LinkedIn", youtube: "YouTube", tiktok: "TikTok", google_business_profile: "Google Business Profile" };
-function platformName(platform: string | null | undefined) {
-  if (!platform) return "Platform";
-  return PLATFORM_NAMES[platform] ?? platform.charAt(0).toUpperCase() + platform.slice(1);
-}
+export const metadata = { title: "Post | OmniSocial" };
 
 export default async function PostDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -35,15 +33,63 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
   const accountMap=new Map((accounts??[]).map((a)=>[a.id,a]));
   const timezone=(await supabase.from("socialmedia_profiles").select("timezone").eq("id",userId).maybeSingle()).data?.timezone ?? "Asia/Kolkata";
   const isPublishing=post.status==="publishing"||(post.status==="scheduled"&&Boolean(post.scheduled_at)&&new Date(post.scheduled_at).getTime()<=Date.now());
-  return <div className="space-y-6">
-    {isPublishing&&<PublishingRefresh/>}
-    <div className="flex flex-wrap items-center justify-between gap-3"><Button asChild variant="ghost"><Link href="/post-history"><ArrowLeft/>Back to history</Link></Button><HistoryActionButtons postId={id} status={post.status}/></div>
-    <section><Badge variant="secondary"><FileText className="mr-1.5 size-3.5"/>Post details</Badge><h1 className="mt-3 text-3xl font-semibold tracking-tight">Post details</h1><p className="mt-2 text-sm text-muted-foreground">Created {formatDateTime(post.created_at,timezone)}</p></section>
-    <div className="grid gap-5 lg:grid-cols-[1.2fr_.8fr]">
-      <Card><CardHeader><div className="flex items-center justify-between gap-3"><div><CardTitle>Content</CardTitle><CardDescription>Post content and media.</CardDescription></div><PostStatusBadge status={post.status} /></div></CardHeader><CardContent><div className="whitespace-pre-wrap rounded-2xl border bg-muted/20 p-5 text-sm leading-7">{post.content}</div>{Array.isArray(post.media_urls) && post.media_urls.length>0 && <div className="mt-4 rounded-2xl border p-4 text-xs text-muted-foreground">{post.media_urls.length} media file(s) attached.</div>}</CardContent></Card>
-      <Card><CardHeader><CardTitle>Timeline</CardTitle></CardHeader><CardContent className="space-y-4 text-sm"><div><p className="font-medium">Scheduled</p><p className="text-muted-foreground">{post.scheduled_at ? new Intl.DateTimeFormat("en-IN",{dateStyle:"medium",timeStyle:"short",timeZone:timezone}).format(new Date(post.scheduled_at))+" ("+timezone+")" : "Not scheduled"}</p></div><div><p className="font-medium">Published</p><p className="text-muted-foreground">{post.published_at ? new Intl.DateTimeFormat("en-IN",{dateStyle:"medium",timeStyle:"short",timeZone:timezone}).format(new Date(post.published_at)) : "Not published"}</p></div></CardContent></Card>
+  const destinations = links ?? [];
+  const times = [
+    ["Created", post.created_at],
+    ["Scheduled", post.scheduled_at],
+    ["Published", post.published_at],
+  ].filter((row): row is [string, string] => Boolean(row[1]));
+
+  return (
+    <div className="space-y-6">
+      <Button asChild variant="ghost" size="sm" className="-ml-2.5 text-muted-foreground"><Link href="/post-history"><ArrowLeft />Posts</Link></Button>
+      <PageHeader title="Post" description={<PostStatus status={post.status} />}><PostActions postId={id} status={post.status} destinations={destinations.length} leaveOnDelete /></PageHeader>
+      {isPublishing && <PublishingRefresh />}
+
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
+        <Card>
+          <CardContent>
+            <p className="max-w-prose text-[0.9375rem] leading-7 break-words whitespace-pre-wrap">{post.content}</p>
+            {Array.isArray(post.media_urls) && post.media_urls.length > 0 && <MediaStrip paths={post.media_urls.filter((path: unknown): path is string => typeof path === "string")} className="mt-5" />}
+          </CardContent>
+        </Card>
+
+        <div className="space-y-6">
+          <Card className="gap-0 py-0">
+            <CardHeader className="flex min-h-14 items-center justify-between gap-3 border-b py-2 *:data-[slot=card-action]:self-center [.border-b]:pb-2"><CardTitle>Delivery</CardTitle></CardHeader>
+            <ul className="divide-y">
+              {destinations.map((link) => {
+                const account = accountMap.get(link.social_account_id);
+                const platform = account?.platform ?? link.platform ?? link.account_platform;
+                return (
+                  <li key={link.id} className="flex gap-3 px-5 py-4">
+                    <PlatformTile platform={platform} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0"><p className="truncate text-sm font-medium">{account?.account_name ?? link.account_label ?? "Disconnected account"}</p><p className="truncate text-xs text-muted-foreground">{platformName(platform)}{account?.username ? `, ${formatHandle(account.username)}` : ""}</p></div>
+                        <PostStatus status={link.status} className="text-xs" />
+                      </div>
+                      {link.error_message && link.status !== "published" && <p className="mt-2 text-sm leading-5 break-words text-destructive">{link.error_message}</p>}
+                      {link.next_retry_at && <p className="mt-1.5 text-xs text-muted-foreground tabular-nums">Trying again {formatDateTime(link.next_retry_at, timezone)}, attempt {Number(link.retry_count) + 1} of {link.max_retries}</p>}
+                      {link.status === "published" && link.published_at && <p className="mt-1.5 text-xs text-muted-foreground tabular-nums">{formatDateTime(link.published_at, timezone)}</p>}
+                      {link.status === "published" && platform === "youtube" && link.platform_post_id && <a href={`https://www.youtube.com/watch?v=${encodeURIComponent(link.platform_post_id)}`} target="_blank" rel="noreferrer" className="mt-1.5 inline-flex items-center gap-1 text-xs underline underline-offset-4">Open on YouTube<ExternalLink className="size-3" /></a>}
+                    </div>
+                  </li>
+                );
+              })}
+              {!destinations.length && <li className="px-5 py-4 text-sm text-muted-foreground">The accounts for this post are no longer connected</li>}
+            </ul>
+          </Card>
+
+          <Card className="gap-4">
+            <CardHeader><CardTitle>Times</CardTitle></CardHeader>
+            <CardContent>
+              <dl className="space-y-2 text-sm">{times.map(([label, value]) => <div key={label} className="flex justify-between gap-4"><dt className="text-muted-foreground">{label}</dt><dd className="tabular-nums">{formatDateTime(value, timezone)}</dd></div>)}</dl>
+              {post.status === "scheduled" && post.scheduled_at && <div className="mt-5 border-t pt-5"><RescheduleForm postId={post.id} scheduledAt={post.scheduled_at} timezone={timezone} /></div>}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
     </div>
-    <Card><CardHeader><CardTitle>Destinations</CardTitle><CardDescription>Per-account publishing state, retry metadata, and provider identifiers.</CardDescription></CardHeader><CardContent className="space-y-3">{(links??[]).map((link)=>{const a=accountMap.get(link.social_account_id);return <div key={link.id} className="rounded-2xl border p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-medium">{a?.account_name ?? link.account_label ?? "Disconnected account"}</p><p className="text-xs text-muted-foreground">{platformName(a?.platform ?? link.platform ?? link.account_platform)}{a?.username ? " · "+formatHandle(a.username) : ""}</p></div><PostStatusBadge status={link.status} /></div>{link.error_message&&<p className="mt-3 text-sm text-destructive">{link.error_message}</p>}<div className="mt-3 grid gap-2 text-xs text-muted-foreground sm:grid-cols-2"><span>Retries: {link.retry_count}/{link.max_retries}</span><span>Next retry: {link.next_retry_at ? formatDateTime(link.next_retry_at,timezone) : "—"}</span><span>Last attempt: {link.last_attempt_at ? formatDateTime(link.last_attempt_at,timezone) : "—"}</span><span>Platform post ID: {link.platform_post_id ?? "—"}</span></div></div>})}</CardContent></Card>
-    {post.status==="scheduled" && post.scheduled_at && <Card><CardHeader><CardTitle>Reschedule</CardTitle></CardHeader><CardContent><RescheduleForm postId={post.id} scheduledAt={post.scheduled_at} timezone={timezone}/></CardContent></Card>}
-  </div>;
+  );
 }

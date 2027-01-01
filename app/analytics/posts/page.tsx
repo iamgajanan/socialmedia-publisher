@@ -1,15 +1,23 @@
+import Link from "next/link";
+import { BarChart3 } from "lucide-react";
 import { redirect } from "next/navigation";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { formatDateTime } from "@/lib/scheduling/format-date-time";
-import { createClient } from "@/lib/supabase/server";
+
 import { AnalyticsSyncButton } from "@/components/analytics-sync-button";
+import { EmptyState } from "@/components/common/empty-state";
+import { PageHeader } from "@/components/common/page-header";
+import { PlatformIcon } from "@/components/common/platform-icon";
+import { Card } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { viewsOf } from "@/lib/analytics/daily";
+import { formatMetric } from "@/lib/analytics/format";
+import { formatDateTime } from "@/lib/scheduling/format-date-time";
+import { platformName } from "@/lib/social/platforms";
+import { createClient } from "@/lib/supabase/server";
 
 export const instant = false;
+export const metadata = { title: "Post analytics | OmniSocial" };
 
-function n(value: unknown) {
-  return new Intl.NumberFormat("en-IN", { notation: "compact", maximumFractionDigits: 1 }).format(Number(value ?? 0));
-}
+const METRICS = ["reach", "likes", "comments", "shares", "clicks"] as const;
 
 export default async function AnalyticsPostsPage() {
   const supabase = await createClient();
@@ -39,57 +47,33 @@ export default async function AnalyticsPostsPage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-3xl font-semibold tracking-tight">Post analytics</h1>
-          <p className="mt-2 text-sm text-muted-foreground">One latest analytics snapshot per published destination.</p>
-        </div>
-        <AnalyticsSyncButton />
-      </header>
-      <Card>
-        <CardHeader><CardTitle>Latest snapshots</CardTitle></CardHeader>
-        <CardContent>
-          {rows.length ? (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[850px] text-sm">
-                <thead>
-                  <tr className="border-b text-left text-muted-foreground">
-                    <th className="p-3">Post</th><th className="p-3">Platform</th><th className="p-3">Impressions</th>
-                    <th className="p-3">Reach</th><th className="p-3">Likes</th><th className="p-3">Comments</th>
-                    <th className="p-3">Shares</th><th className="p-3">Clicks</th><th className="p-3">Captured</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => {
-                    const post = postMap.get(row.post_id);
-                    return (
-                      <tr key={row.id} className="border-b last:border-0">
-                        <td className="max-w-[260px] p-3">
-                          <p className="truncate font-medium">{post?.content?.trim() || "Untitled post"}</p>
-                          <Badge variant="outline" className="mt-1">{post?.status ?? "unknown"}</Badge>
-                        </td>
-                        <td className="p-3 capitalize">{row.platform}</td>
-                        <td className="p-3">{n(row.impressions)}</td>
-                        <td className="p-3">{n(row.reach)}</td>
-                        <td className="p-3">{n(row.likes)}</td>
-                        <td className="p-3">{n(row.comments)}</td>
-                        <td className="p-3">{n(row.shares)}</td>
-                        <td className="p-3">{n(row.clicks)}</td>
-                        <td className="p-3 text-xs text-muted-foreground">{formatDateTime(row.captured_at, timezone)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <div className="py-12 text-center">
-              <p className="text-sm font-medium">No post analytics snapshots yet.</p>
-              <p className="mt-1 text-xs text-muted-foreground">Publish a post, then run “Sync analytics” for its connected destination.</p>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      <PageHeader title="Post analytics" description="The newest numbers for every place a post went. A dash means the network does not share that number."><AnalyticsSyncButton /></PageHeader>
+      {rows.length ? (
+        <Card className="overflow-hidden py-0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="h-11 pl-5">Post</TableHead>
+                <TableHead>Channel</TableHead>
+                <TableHead className="text-right">Views</TableHead>
+                {METRICS.map((metric) => <TableHead key={metric} className="text-right capitalize">{metric}</TableHead>)}
+                <TableHead className="pr-5 text-right">Read at</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((row) => (
+                <TableRow key={row.id}>
+                  <TableCell className="max-w-44 py-3 pl-5 sm:max-w-72"><Link href={`/post-history/${row.post_id}`} className="block truncate underline-offset-4 hover:underline">{postMap.get(row.post_id)?.content?.trim() || "Untitled post"}</Link></TableCell>
+                  <TableCell><span className="flex items-center gap-2"><PlatformIcon platform={row.platform} className="text-muted-foreground" />{platformName(row.platform)}</span></TableCell>
+                  <TableCell className="text-right tabular-nums">{formatMetric(row.impressions === null && row.video_views === null ? null : viewsOf(row))}</TableCell>
+                  {METRICS.map((metric) => <TableCell key={metric} className="text-right tabular-nums">{formatMetric(row[metric])}</TableCell>)}
+                  <TableCell className="pr-5 text-right text-muted-foreground tabular-nums">{formatDateTime(row.captured_at, timezone)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Card>
+      ) : <EmptyState icon={BarChart3} title="No numbers yet" description="Publish a post, then update the numbers" />}
     </div>
   );
 }

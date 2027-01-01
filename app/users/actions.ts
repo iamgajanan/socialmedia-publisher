@@ -56,6 +56,10 @@ export async function deletePublishingUser(formData: FormData) {
   const { count, error: countError } = await context.supabase.from("socialmedia_users").select("id", { count: "exact", head: true }).eq("workspace_id", context.workspace.id);
   if (countError) throw new Error(countError.message);
   if ((count ?? 0) <= 1) throw new Error("Keep at least one publishing user in your workspace.");
+  // Deleting the user would leave these logins connected with nobody able to see them.
+  const { count: accountCount, error: accountError } = await context.supabase.from("socialmedia_social_accounts").select("id", { count: "exact", head: true }).eq("socialmedia_user_id", id);
+  if (accountError) throw new Error(accountError.message);
+  if (accountCount) throw new Error("Disconnect this user's channels first.");
   const { error } = await context.supabase.from("socialmedia_users").delete().eq("id", id).eq("workspace_id", context.workspace.id);
   if (error) throw new Error(error.message);
   revalidatePath("/users");

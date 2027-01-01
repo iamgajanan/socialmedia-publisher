@@ -1,99 +1,97 @@
 import Link from "next/link";
-import {
-  ArrowRight,
-  CalendarClock,
-  Check,
-  ChevronRight,
-  Layers3,
-  Link2,
-  Send,
-  Settings2,
-  Sparkles,
-} from "lucide-react";
+import { Check, RotateCcw } from "lucide-react";
 
-import { LogoMark } from "@/components/brand/logo-mark";
+import { StatusDot } from "@/components/common/delivery";
+import { PlatformIcon } from "@/components/common/platform-icon";
+import { DeliveryScene } from "@/components/marketing/delivery-scene";
+import { SiteFooter, SiteHeader } from "@/components/marketing/site-header";
+import { WeekPreview } from "@/components/marketing/week-preview";
 import { Button } from "@/components/ui/button";
+import { platformName } from "@/lib/social/platforms";
+
+const channels = [
+  ["instagram", "Photos, carousels and videos"],
+  ["facebook", "Text, photos and videos on your Page"],
+  ["threads", "Text, photos and videos"],
+  ["linkedin", "Text, images, videos and PDF carousels"],
+  ["youtube", "Videos and Shorts"],
+];
+
+const audiences = [
+  ["Creators", "Share a video or thought everywhere your audience follows you"],
+  ["Small businesses", "Plan the week's posts in one sitting and let them go out on time"],
+  ["Agencies", "Give each client a publishing user with its own connected accounts"],
+  ["Marketing teams", "See what is scheduled, what went out and what needs a retry"],
+];
 
 const features = [
-  { icon: Send, title: "Create & publish", text: "Write one post and send it to every account you choose." },
-  { icon: CalendarClock, title: "Schedule with confidence", text: "Pick a date and time, and see everything that is coming up." },
-  { icon: Link2, title: "Connected platforms", text: "See your Facebook, Instagram, Threads, LinkedIn, and YouTube connections in one place." },
-  { icon: Settings2, title: "Workspace settings", text: "Control profile, workspace defaults, posting preferences, and account security from Settings." },
-  { icon: Layers3, title: "History & media", text: "Move between your publishing history and media library without losing your workflow context." },
-  { icon: Sparkles, title: "Focused workspace", text: "A calm interface with clear actions, consistent cards, and responsive light/dark themes." },
+  ["Write and publish", "Choose the accounts, check the preview for each one, and send"],
+  ["Schedule", "Pick a date and time in your own time zone and see the month at a glance"],
+  ["Know what arrived", "Every channel reports back on its own, so one problem never hides another"],
+  ["Keep your media", "Images and videos you upload stay in your library for the next post"],
+  ["Read the numbers", "Views, likes and comments from your channels in one place"],
+  ["Connect your tools", "Post from n8n or your own code with an API key and webhooks"],
 ];
 
-const platforms = [
-  ["f", "Facebook"], ["◎", "Instagram"], ["@", "Threads"], ["in", "LinkedIn"], ["▶", "YouTube"],
-];
-
-const solutions = [
-  ["Creators", "Share a video or thought everywhere your audience follows you."],
-  ["Small businesses", "Plan the week's posts in one sitting and let them go out on time."],
-  ["Agencies", "Give each client a publishing user with its own connected accounts."],
-  ["Marketing teams", "See what is scheduled, what went out, and what needs a retry."],
-];
-
-const freePlanFeatures = ["10 posts every rolling month", "1 publishing user", "10 social accounts", "Scheduling & post history"];
+const freePlan = ["10 posts a month", "1 publishing user", "10 connected accounts", "Scheduling and post history"];
 
 export default function Home() {
   return (
-    <main className="min-h-screen overflow-hidden bg-background">
-      <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-5 px-5 lg:px-8">
-          <Link href="/" className="group flex items-center gap-2.5 font-semibold tracking-tight">
-            <span className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm transition group-hover:-translate-y-px group-hover:shadow-md"><LogoMark className="size-5" /></span>
-            <span>OmniSocial</span>
-          </Link>
-          <nav className="hidden items-center gap-7 text-sm text-muted-foreground md:flex">
-            <a href="#solutions" className="transition hover:text-foreground">Solutions</a>
-            <a href="#features" className="transition hover:text-foreground">Features</a>
-            <a href="#platforms" className="transition hover:text-foreground">Platforms</a>
-            <a href="#pricing" className="transition hover:text-foreground">Pricing</a>
-          </nav>
-          <div className="flex items-center gap-2"><Button asChild variant="ghost" size="sm"><Link href="/auth/login">Log in</Link></Button><Button asChild size="sm"><Link href="/auth/sign-up">Get started <ArrowRight /></Link></Button></div>
-        </div>
-      </header>
-
-      <section className="relative">
-        <div className="absolute inset-x-0 top-0 -z-10 h-[620px] bg-[radial-gradient(circle_at_72%_28%,hsl(var(--primary)/.18),transparent_38%),radial-gradient(circle_at_20%_12%,hsl(var(--accent)/.8),transparent_34%)]" />
-        <div className="mx-auto grid max-w-7xl gap-12 px-5 pb-20 pt-16 lg:grid-cols-[1.05fr_.95fr] lg:px-8 lg:pb-28 lg:pt-24">
-          <div className="flex flex-col justify-center">
-            <div className="mb-6 inline-flex w-fit items-center gap-2 rounded-full border bg-card/80 px-3.5 py-1.5 text-xs font-medium shadow-sm"><span className="size-1.5 rounded-full bg-primary" />One workspace for your social publishing<ChevronRight className="size-3.5 text-muted-foreground" /></div>
-            <h1 className="max-w-3xl text-5xl font-semibold leading-[1.02] tracking-[-0.04em] sm:text-6xl lg:text-7xl">Your content.<br /><span className="text-primary">Everywhere.</span><br />Without the chaos.</h1>
-            <p className="mt-7 max-w-xl text-base leading-7 text-muted-foreground sm:text-lg">Write a post once, choose your accounts, and publish now or later from one calm workspace.</p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row"><Button asChild size="lg"><Link href="/auth/sign-up">Start for free <ArrowRight /></Link></Button><Button asChild size="lg" variant="outline"><Link href="/auth/login">Open workspace</Link></Button></div>
-            <div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">{["Light + dark mode", "Multi-platform ready", "Secure OAuth connections"].map((item) => <span key={item} className="flex items-center gap-2"><Check className="size-4 text-primary" />{item}</span>)}</div>
+    <div className="bg-paper">
+      <SiteHeader />
+      <main>
+        <section className="overflow-hidden border-b">
+          <div className="mx-auto grid max-w-6xl items-center gap-12 px-5 pt-12 pb-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-16 lg:px-8 lg:pt-20 lg:pb-20">
+            <div>
+              <h1 className="text-[2.625rem] leading-[1.05] font-medium tracking-[-0.02em] text-balance sm:text-6xl lg:text-[4rem]">Write it once. Deliver it to every channel</h1>
+              <p className="mt-6 max-w-[34rem] text-lg leading-7 text-foreground/70">OmniSocial sends one post to Instagram, Facebook, Threads, LinkedIn and YouTube, now or at the time you choose, and shows you where it arrived.</p>
+              <div className="mt-8 flex flex-wrap items-center gap-3"><Button asChild className="h-11 px-5"><Link href="/auth/sign-up">Start free</Link></Button><Button asChild variant="outline" className="h-11 bg-transparent px-5 shadow-none"><Link href="/auth/login">Open workspace</Link></Button></div>
+            </div>
+            <DeliveryScene />
           </div>
-          <div className="relative flex items-center"><div className="absolute -inset-10 rounded-full bg-primary/10 blur-3xl" /><div className="relative w-full rounded-[2rem] border bg-card/90 p-3 shadow-2xl shadow-black/10 backdrop-blur"><div className="rounded-[1.5rem] border bg-background p-5 sm:p-6">
-            <div className="flex items-center justify-between"><div><p className="text-sm font-semibold">Workspace overview</p><p className="mt-1 text-xs text-muted-foreground">Everything in one glance</p></div><span className="rounded-full bg-primary/12 px-3 py-1 text-xs font-semibold text-accent-foreground">Live</span></div>
-            <div className="mt-6 grid grid-cols-3 gap-3">{[["12", "Drafts"], ["8", "Scheduled"], ["24", "Published"]].map(([value, label]) => <div key={label} className="group rounded-2xl border bg-card p-4 transition hover:-translate-y-1 hover:border-primary/30 hover:shadow-md"><p className="text-2xl font-semibold tracking-tight">{value}</p><p className="mt-1 text-xs text-muted-foreground">{label}</p></div>)}</div>
-            <div className="mt-4 rounded-2xl border bg-muted/20 p-4"><div className="flex items-center justify-between"><div><p className="text-sm font-semibold">Connected platforms</p><p className="mt-1 text-xs text-muted-foreground">Ready destinations</p></div><Link href="/connect-accounts" className="text-xs font-medium text-primary hover:underline">Manage</Link></div><div className="mt-4 flex flex-wrap gap-2">{platforms.slice(0, 6).map(([mark, name]) => <Link key={name} href="/connect-accounts" title={name} className="group flex size-10 items-center justify-center rounded-xl border bg-background text-xs font-bold transition hover:-translate-y-1 hover:border-primary/35 hover:bg-primary hover:text-primary-foreground hover:shadow-md">{mark}</Link>)}</div></div>
-            <div className="mt-4 space-y-2">{["Launch announcement", "Customer story", "Product tips"].map((item, index) => <Link key={item} href="/post-history" className="group flex items-center justify-between rounded-xl border bg-background p-3.5 transition hover:-translate-y-px hover:border-primary/25 hover:bg-accent/35"><div><p className="text-sm font-medium">{item}</p><p className="mt-1 text-xs text-muted-foreground">{index === 0 ? "Published today" : "Draft"}</p></div><ArrowRight className="size-4 text-muted-foreground transition group-hover:translate-x-0.5 group-hover:text-foreground" /></Link>)}</div>
-          </div></div></div>
-        </div>
-      </section>
+          <div className="mx-auto max-w-6xl px-5 lg:px-8"><WeekPreview /></div>
+        </section>
 
-      <section id="platforms" className="border-y bg-card/45"><div className="mx-auto max-w-7xl px-5 py-10 lg:px-8"><div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Platforms</p><h2 className="mt-2 text-2xl font-semibold tracking-tight">Connect the destinations you already use.</h2></div><Button asChild variant="outline"><Link href="/connect-accounts">View connections <ArrowRight /></Link></Button></div><div className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">{platforms.map(([mark, name]) => <Link key={name} href="/connect-accounts" className="group flex items-center gap-3 rounded-2xl border bg-background p-4 transition hover:-translate-y-1 hover:border-primary/30 hover:bg-accent/45 hover:shadow-sm"><span className="flex size-9 items-center justify-center rounded-xl bg-muted text-xs font-bold transition group-hover:bg-primary group-hover:text-primary-foreground">{mark}</span><span className="text-sm font-medium">{name}</span></Link>)}</div></div></section>
+        <section id="platforms" className="scroll-mt-20 border-b">
+          <div className="mx-auto max-w-6xl px-5 py-20 lg:px-8 lg:py-24">
+            <h2 className="max-w-xl text-3xl leading-tight font-medium sm:text-4xl">Five channels, each in the format it expects</h2>
+            <ul className="mt-10 grid border-t sm:grid-cols-2 lg:grid-cols-5">
+              {channels.map(([platform, text]) => <li key={platform} className="flex items-start gap-4 border-b py-5 sm:pr-6 lg:block lg:border-b-0"><PlatformIcon platform={platform} className="mt-0.5 size-5" /><div className="lg:mt-5"><p className="font-medium">{platformName(platform)}</p><p className="mt-1 text-sm leading-6 text-foreground/70">{text}</p></div></li>)}
+            </ul>
+          </div>
+        </section>
 
-      <section id="solutions" className="mx-auto max-w-7xl px-5 py-20 lg:px-8"><div className="max-w-2xl"><p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Built for</p><h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">A focused workspace for every publishing rhythm.</h2></div><div className="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{solutions.map(([solution, text]) => <div key={solution} className="group rounded-2xl border bg-card p-6 transition hover:-translate-y-1 hover:border-primary/30 hover:shadow-lg"><div className="size-2 rounded-full bg-primary transition group-hover:scale-150" /><p className="mt-5 font-semibold">{solution}</p><p className="mt-2 text-sm leading-6 text-muted-foreground">{text}</p></div>)}</div></section>
+        <section id="solutions" className="scroll-mt-20 border-b">
+          <div className="mx-auto grid max-w-6xl gap-10 px-5 py-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:px-8 lg:py-24">
+            <h2 className="max-w-sm text-3xl leading-tight font-medium sm:text-4xl">For anyone who runs more than one account</h2>
+            <dl className="divide-y border-y">{audiences.map(([name, text]) => <div key={name} className="grid gap-1 py-5 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-6"><dt className="font-medium">{name}</dt><dd className="leading-6 text-foreground/70">{text}</dd></div>)}</dl>
+          </div>
+        </section>
 
-      <section id="features" className="border-y bg-muted/20"><div className="mx-auto max-w-7xl px-5 py-20 lg:px-8"><div className="max-w-2xl"><p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Product</p><h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Everything important stays close.</h2><p className="mt-4 text-muted-foreground">Write, schedule, and track your posts without switching between apps.</p></div><div className="mt-10 grid gap-4 md:grid-cols-2 xl:grid-cols-3">{features.map(({ icon: Icon, title, text }) => <div key={title} className="group rounded-2xl border bg-background p-6 transition hover:-translate-y-1 hover:border-primary/30 hover:shadow-lg"><div className="flex size-11 items-center justify-center rounded-xl bg-accent text-accent-foreground transition group-hover:scale-105"><Icon className="size-5" /></div><h3 className="mt-5 font-semibold">{title}</h3><p className="mt-2 text-sm leading-6 text-muted-foreground">{text}</p></div>)}</div></div></section>
+        <section id="features" className="scroll-mt-20 border-b">
+          <div className="mx-auto max-w-6xl px-5 py-20 lg:px-8 lg:py-24">
+            <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-16">
+              <div><h2 className="text-3xl leading-tight font-medium sm:text-4xl">If one channel says no, the rest still go out</h2><p className="mt-4 max-w-md leading-7 text-foreground/70">You see the reason in plain words and try that channel again, without sending the post twice to the others.</p></div>
+              <div className="rounded-xl border bg-card p-2 shadow-[0_8px_24px_rgb(0_0_0/0.06)]" role="img" aria-label="Example: a video arrived on YouTube and Instagram, and Facebook can be tried again">
+                {[["youtube", "published", "Published"], ["instagram", "published", "Published"], ["facebook", "failed", "Login ran out"]].map(([platform, status, note]) => <div key={platform} className="flex h-14 items-center gap-3 rounded-lg px-4"><PlatformIcon platform={platform} className="text-foreground/70" /><span className="text-sm">{platformName(platform)}</span><span className="ml-auto flex items-center gap-2 text-sm text-muted-foreground"><StatusDot status={status} />{note}</span>{status === "failed" && <span className="ml-1 hidden items-center gap-1.5 rounded-md border px-2.5 py-1 text-sm sm:flex"><RotateCcw className="size-3.5" />Retry</span>}</div>)}
+              </div>
+            </div>
+            <dl className="mt-16 grid gap-x-10 gap-y-8 border-t pt-10 sm:grid-cols-2 lg:grid-cols-3">{features.map(([title, text]) => <div key={title}><dt className="font-medium">{title}</dt><dd className="mt-1.5 text-sm leading-6 text-foreground/70">{text}</dd></div>)}</dl>
+          </div>
+        </section>
 
-      <section id="pricing" className="mx-auto max-w-7xl px-5 py-20 lg:px-8">
-        <div className="mx-auto max-w-2xl text-center"><p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Pricing</p><h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Start free.</h2><p className="mt-4 text-muted-foreground">Paid plans with more posts and publishing users are coming soon.</p></div>
-        <div className="mx-auto mt-10 max-w-md rounded-3xl border border-primary/45 bg-card p-7 shadow-sm">
-          <p className="text-sm font-semibold">Free</p>
-          <div className="mt-5 flex items-end gap-1"><span className="text-4xl font-semibold tracking-tight">₹0</span><span className="pb-1 text-sm text-muted-foreground">/ month</span></div>
-          <div className="my-6 h-px bg-border" />
-          <ul className="space-y-3">{freePlanFeatures.map((feature) => <li key={feature} className="flex items-center gap-2 text-sm"><Check className="size-4 text-primary" />{feature}</li>)}</ul>
-          <Button asChild className="mt-7 w-full"><Link href="/auth/sign-up">Get started <ArrowRight /></Link></Button>
-        </div>
-      </section>
-
-      <section className="border-t bg-primary/[0.06]"><div className="mx-auto flex max-w-7xl flex-col gap-6 px-5 py-16 sm:flex-row sm:items-center sm:justify-between lg:px-8"><div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Ready when you are</p><h2 className="mt-2 text-3xl font-semibold tracking-tight">Bring your publishing workflow together.</h2></div><Button asChild size="lg"><Link href="/auth/sign-up">Start for free <ArrowRight /></Link></Button></div></section>
-
-      <footer className="mx-auto flex max-w-7xl flex-col gap-3 px-5 py-10 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between lg:px-8"><p>© OmniSocial</p><div className="flex flex-wrap gap-x-5 gap-y-2"><Link href="/privacy" className="hover:text-foreground">Privacy</Link><Link href="/terms" className="hover:text-foreground">Terms</Link><Link href="/settings" className="hover:text-foreground">Settings</Link><Link href="/connect-accounts" className="hover:text-foreground">Connections</Link><Link href="/auth/login" className="hover:text-foreground">Log in</Link></div></footer>
-    </main>
+        <section id="pricing" className="scroll-mt-20 border-b">
+          <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 py-20 lg:grid-cols-2 lg:px-8 lg:py-24">
+            <div><h2 className="text-3xl leading-tight font-medium sm:text-4xl">Free while you get going</h2><p className="mt-4 max-w-md leading-7 text-foreground/70">No card needed. Paid plans with more posts and publishing users are coming.</p></div>
+            <div className="rounded-xl border bg-card p-6 sm:p-8">
+              <p className="flex items-baseline justify-between"><span className="font-medium">Free plan</span><span className="text-3xl font-medium tabular-nums">₹0</span></p>
+              <ul className="mt-6 grid gap-3 border-t pt-6 text-sm sm:grid-cols-2">{freePlan.map((item) => <li key={item} className="flex items-center gap-2.5"><Check className="size-4 text-muted-foreground" strokeWidth={1.6} />{item}</li>)}</ul>
+              <Button asChild className="mt-8 h-11 w-full"><Link href="/auth/sign-up">Create a free workspace</Link></Button>
+            </div>
+          </div>
+        </section>
+      </main>
+      <SiteFooter />
+    </div>
   );
 }
