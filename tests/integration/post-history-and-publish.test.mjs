@@ -13,13 +13,13 @@ test("disconnecting keeps finished deliveries and drops YouTube identifiers", ()
 });
 
 test("a duplicated post keeps a publishing user", () => {
-  const actions = read("app/post-history/actions.ts");
+  const actions = read("app/(app)/post-history/actions.ts");
   const duplicate = actions.slice(actions.indexOf("function duplicatePost"), actions.indexOf("function retryPost"));
   assert.match(duplicate, /insert\(\{\s*profile_id: userId, workspace_id: post\.workspace_id, socialmedia_user_id: publishingUserId/);
 });
 
 test("publish now runs after the response and does not claim success early", () => {
-  const actions = read("app/create-post/actions.ts");
+  const actions = read("app/(app)/create-post/actions.ts");
   assert.match(actions, /after\(async \(\) => \{\s*try \{\s*await runPublishingWorker\(\)/);
   assert.match(actions, /kind: "publishing"/);
 });

@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ImagePlus, X } from "lucide-react";
 
-import { createMediaUploadUrl } from "@/app/create-post/media-actions";
+import { createMediaUploadUrl } from "@/app/(app)/create-post/media-actions";
 import { MediaPicker } from "@/components/create-post/media-picker";
 import { PrivateMedia } from "@/components/media/media-strip";
 import { Button } from "@/components/ui/button";

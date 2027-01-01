@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Check, Images } from "lucide-react";
 
-import { listMedia } from "@/app/media/actions";
+import { listMedia } from "@/app/(app)/media/actions";
 import type { UploadedMedia } from "@/components/create-post/media-uploader";
 import { PrivateMedia } from "@/components/media/media-strip";
 import { Button } from "@/components/ui/button";

@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { Image as ImageIcon, Play, Search } from "lucide-react";
 
-import { deleteMediaFile, deleteUnusedMedia } from "@/app/media/actions";
+import { deleteMediaFile, deleteUnusedMedia } from "@/app/(app)/media/actions";
 import { CanEdit } from "@/components/dashboard/access";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { EmptyState } from "@/components/common/empty-state";

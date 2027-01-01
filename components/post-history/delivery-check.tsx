@@ -2,7 +2,7 @@
 
 import { useTransition } from "react";
 
-import { answerDeliveryCheck } from "@/app/post-history/actions";
+import { answerDeliveryCheck } from "@/app/(app)/post-history/actions";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";

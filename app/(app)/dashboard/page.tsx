@@ -28,19 +28,23 @@ export default async function DashboardPage() {
   const monthAgo = new Date(now.getTime() - 30 * 86_400_000).toISOString();
   const countPosts = (status: string) => supabase.from("socialmedia_posts").select("id", { count: "exact", head: true }).eq("profile_id", profileId).eq("status", status);
 
-  const [accounts, drafts, scheduled, published, publishedMonth, failed, recent, users, week] = await Promise.all([
+  const loadRecent = async () => {
+    const recent = await supabase.from("socialmedia_posts").select("id, content, status, scheduled_at, published_at, created_at").eq("profile_id", profileId).order("created_at", { ascending: false }).limit(6);
+    return { recent, deliveries: await loadDeliveries(supabase, profileId, (recent.data ?? []).map((post) => post.id)) };
+  };
+
+  const [accounts, drafts, scheduled, published, publishedMonth, failed, { recent, deliveries }, users, week] = await Promise.all([
     supabase.from("socialmedia_social_accounts").select("id, platform, account_name, status, token_expires_at, socialmedia_user_id").eq("profile_id", profileId).order("created_at", { ascending: false }),
     countPosts("draft"),
     countPosts("scheduled"),
     countPosts("published"),
     countPosts("published").gte("published_at", monthAgo),
     countPosts("failed"),
-    supabase.from("socialmedia_posts").select("id, content, status, scheduled_at, published_at, created_at").eq("profile_id", profileId).order("created_at", { ascending: false }).limit(6),
+    loadRecent(),
     supabase.from("socialmedia_users").select("id", { count: "exact", head: true }).eq("workspace_id", workspaceId),
     loadCalendarPosts(supabase, profileId, startOfDay(monday, timeZone), startOfDay(addDays(monday, 7), timeZone)).catch(() => null),
   ]);
   const hasDataError = week === null || [accounts, drafts, scheduled, published, publishedMonth, failed, recent, users].some((result) => result.error);
-  const deliveries = await loadDeliveries(supabase, profileId, (recent.data ?? []).map((post) => post.id));
 
   const channels = (accounts.data ?? []).filter((account) => isPlatformAvailable(account.platform)).map((account) => ({
     ...account,

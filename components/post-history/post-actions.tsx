@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Copy, Ellipsis, PenLine, RotateCcw, Send, Trash2 } from "lucide-react";
 
-import { deletePost, duplicatePost, queuePublishNow, retryPost, type PostActionState } from "@/app/post-history/actions";
+import { deletePost, duplicatePost, queuePublishNow, retryPost, type PostActionState } from "@/app/(app)/post-history/actions";
 import { useAccess } from "@/components/dashboard/access";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";

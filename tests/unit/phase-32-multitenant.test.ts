@@ -27,8 +27,7 @@ test("Phase 32 backfills tenant ownership for AI, MCP, and API credentials", () 
 });
 
 test("workspace context denies inactive members before exposing tenant resources", () => {
-  assert.match(workspaceServer, /from\("socialmedia_workspace_members"\)[\s\S]*?eq\("workspace_id", profile\.workspace_id\)[\s\S]*?eq\("profile_id", profileId\)[\s\S]*?eq\("status", "active"\)/);
-  assert.match(workspaceServer, /if \(!membership\) throw new Error\("You are not an active member of this workspace\."\)/);
+  assert.match(workspaceServer, /const \{ profile, memberships, active \} = await loadMemberships\(userId\);\s*if \(!profile \|\| !active\) throw/);
 });
 
 test("Phase 32 records workspace API usage and exposes a workspace switcher", () => {

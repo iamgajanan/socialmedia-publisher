@@ -3,7 +3,7 @@
 import { useTransition } from "react";
 import { Ellipsis, ExternalLink, RefreshCw, Unplug } from "lucide-react";
 
-import { disconnectAccount, refreshAccount } from "@/app/connect-accounts/actions";
+import { disconnectAccount, refreshAccount } from "@/app/(app)/connect-accounts/actions";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { StatusDot } from "@/components/common/delivery";
 import { PlatformIcon } from "@/components/common/platform-icon";

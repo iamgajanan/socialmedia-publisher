@@ -16,6 +16,6 @@ test("Google access is cancelled only when switched on, and before the tokens ar
   const revoke = read("lib/social/google-revoke.ts");
   assert.match(revoke, /GOOGLE_REVOKE_ON_DISCONNECT/);
   assert.match(revoke, /if \(!revocationEnabled\(\)\) return true;/);
-  const actions = read("app/connect-accounts/actions.ts");
+  const actions = read("app/(app)/connect-accounts/actions.ts");
   assert.ok(actions.indexOf("revokeYoutubeAccess(admin") < actions.indexOf(".delete()"));
 });

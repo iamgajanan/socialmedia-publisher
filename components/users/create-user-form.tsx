@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useActionState } from "react";
 
-import type { CreatePublishingUserState } from "@/app/users/actions";
+import type { CreatePublishingUserState } from "@/app/(app)/users/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";

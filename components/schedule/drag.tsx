@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { createContext, useContext, useState, useTransition } from "react";
 
-import { reschedulePost } from "@/app/schedule/actions";
+import { reschedulePost } from "@/app/(app)/schedule/actions";
 import { useToast } from "@/components/ui/toast-provider";
 import { cn } from "@/lib/utils";
 

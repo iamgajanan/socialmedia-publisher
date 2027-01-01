@@ -36,16 +36,6 @@ export async function listMedia() {
   }));
 }
 
-export async function createMediaPreviewUrl(path: string) {
-  const userId = await requireUser();
-  if (!ownedPath(userId, path)) throw new Error("You do not have access to this media file.");
-
-  const admin = createAdminClient();
-  const { data, error } = await admin.storage.from(BUCKET).createSignedUrl(path, 3600);
-  if (error || !data?.signedUrl) throw new Error(error?.message ?? "This media file could not be previewed.");
-  return { signedUrl: data.signedUrl };
-}
-
 export async function deleteMediaFile(path: string) {
   const userId = await requireEditor();
   if (!ownedPath(userId, path)) throw new Error("You do not have access to this media file.");

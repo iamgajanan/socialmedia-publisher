@@ -9,6 +9,7 @@ import { prepareMediaForPlatform } from "./media-preparation";
 import { getUsableAccessToken } from "./refresh";
 import { getPublisher } from "./providers";
 import { isResultUnknown, LOOKUP_DELAY_MS, UNKNOWN_RESULT_MESSAGE } from "./delivery-safety";
+import { getDeliveryLanes } from "./lanes";
 import { lookUpUnknownResults, recoverStalePublishing } from "./recovery";
 import { PublisherError, type PublishOptions } from "./providers/types";
 import { youtubeOptionsSchema } from "./youtube-options";
@@ -236,7 +237,7 @@ export async function runPublishingWorker(): Promise<PublishingWorkerResult> {
       });
     }
 
-    for (const row of rows.filter((item) => item.status === "scheduled")) {
+    const deliver = async (row: WorkerRow) => {
       const idempotencyKey = buildIdempotencyKey(row.post_id, row.social_account_id);
       const { data: claimedLink } = await supabase
         .from("socialmedia_post_platforms")
@@ -251,7 +252,7 @@ export async function runPublishingWorker(): Promise<PublishingWorkerResult> {
         .select("id")
         .maybeSingle();
 
-      if (!claimedLink) continue;
+      if (!claimedLink) return;
 
       if (row.platform_post_id) {
         await supabase
@@ -260,7 +261,7 @@ export async function runPublishingWorker(): Promise<PublishingWorkerResult> {
           .eq("id", row.id)
           .eq("status", "publishing");
         published += 1;
-        continue;
+        return;
       }
 
       let sent = false;
@@ -364,7 +365,15 @@ export async function runPublishingWorker(): Promise<PublishingWorkerResult> {
         }
         failed += 1;
       }
-    }
+    };
+
+    // Channels do not wait for each other. A failure stays with its own channel.
+    const lanes = getDeliveryLanes(rows.filter((item) => item.status === "scheduled"));
+    await Promise.all(lanes.map(async (lane) => {
+      for (const row of lane) {
+        await deliver(row).catch((error) => console.error("[publishing] delivery could not be finished", { postId: row.post_id, linkId: row.id, message: error instanceof Error ? error.message : "Unknown error" }));
+      }
+    }));
 
     const { data: finalLinks } = await supabase
       .from("socialmedia_post_platforms")

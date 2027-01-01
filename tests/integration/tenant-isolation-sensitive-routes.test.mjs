@@ -8,13 +8,12 @@ const postsRoute = readFileSync("app/api/v1/posts/route.ts", "utf8");
 const apiKeyRoute = readFileSync("app/api/v1/api-keys/[id]/route.ts", "utf8");
 
 test("server workspace context requires an active membership", () => {
-  const membershipLookup = workspaceServer.slice(
-    workspaceServer.indexOf('from("socialmedia_workspace_members")'),
-    workspaceServer.indexOf("if (membershipError)"),
-  );
-  assert.match(membershipLookup, /eq\("workspace_id", profile\.workspace_id\)/);
-  assert.match(membershipLookup, /eq\("profile_id", profileId\)/);
-  assert.match(membershipLookup, /eq\("status", "active"\)/);
+  const membership = readFileSync(new URL("../../lib/workspace/membership.ts", import.meta.url), "utf8");
+  assert.match(membership, /from\("socialmedia_workspace_members"\)[^\n]*eq\("profile_id", userId\)\.eq\("status", "active"\)/);
+  // The workspace is only ever taken from that list of active memberships.
+  assert.match(membership, /const current = memberships\.find\(\(row\) => row\.workspace_id === profile\?\.workspace_id\);\s*const active = current \?\? memberships\.find/);
+  assert.match(workspaceServer, /if \(!profile \|\| !active\) throw/);
+  assert.match(workspaceServer, /const \{ supabase, userId, email \} = await getSession\(\);\s*if \(!userId\) redirect/);
 });
 
 test("API-key authentication binds a key to an active membership in its stored workspace", () => {
