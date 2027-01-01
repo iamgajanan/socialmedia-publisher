@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 test("dashboard uses simple Users navigation", () => {
-  const source = fs.readFileSync("components/dashboard/dashboard-shell.tsx", "utf8");
-  assert.match(source, /label: "Users"/);
+  const source = fs.readFileSync("components/dashboard/navigation.ts", "utf8");
+  assert.match(source, /label: "Publishing users"/);
   assert.match(source, /href: "\/users"/);
   assert.doesNotMatch(source, /Team & access/);
 });
