@@ -3,6 +3,7 @@ import { ArrowRight, BarChart3 } from "lucide-react";
 import { redirect } from "next/navigation";
 
 import { AnalyticsSyncButton } from "@/components/analytics-sync-button";
+import { BestTime } from "@/components/analytics/best-time";
 import { TrendChart } from "@/components/analytics/trend-chart";
 import { EmptyState } from "@/components/common/empty-state";
 import { PageHeader, Stat, StatRow } from "@/components/common/page-header";
@@ -10,6 +11,7 @@ import { PlatformIcon } from "@/components/common/platform-icon";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { dailyTotals, interactionsOf, latestPerDelivery, viewsOf } from "@/lib/analytics/daily";
+import { loadBestTimes } from "@/lib/analytics/load-best-time";
 import { formatMetric } from "@/lib/analytics/format";
 import { addDays, dayKey } from "@/lib/scheduling/calendar";
 import { formatDateTime } from "@/lib/scheduling/format-date-time";
@@ -34,10 +36,11 @@ export default async function AnalyticsPage() {
   const today = dayKey(new Date(), timeZone);
   const days = Array.from({ length: 30 }, (_, index) => addDays(today, index - 29));
 
-  const [readings, lastRun, published] = await Promise.all([
+  const [readings, lastRun, published, bestTimes] = await Promise.all([
     supabase.from("socialmedia_post_analytics").select(COLUMNS).eq("profile_id", profileId).gte("period_end", from).order("captured_at", { ascending: false }).limit(2000),
     supabase.from("socialmedia_analytics_sync_runs").select("status,finished_at,accounts_failed").eq("profile_id", profileId).order("requested_at", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("socialmedia_posts").select("id", { count: "exact", head: true }).eq("profile_id", profileId).eq("status", "published").gte("published_at", from),
+    loadBestTimes(supabase, profileId, timeZone),
   ]);
 
   const rows = readings.data ?? [];
@@ -75,6 +78,7 @@ export default async function AnalyticsPage() {
               <CardHeader><CardTitle>How your posts add up</CardTitle></CardHeader>
               <CardContent><TrendChart points={dailyTotals(rows, days, (value) => dayKey(value, timeZone))} /></CardContent>
             </Card>
+            <div className="space-y-6">
             <Card>
               <CardHeader><CardTitle>Views by channel</CardTitle></CardHeader>
               <CardContent>
@@ -89,6 +93,8 @@ export default async function AnalyticsPage() {
                 </ul>
               </CardContent>
             </Card>
+            {bestTimes && <BestTime best={bestTimes} />}
+            </div>
           </div>
 
           <Card className="gap-0 py-0">

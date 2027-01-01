@@ -31,3 +31,8 @@ test("the wake-up functions stay private", () => {
     assert.ok(sql.includes(`revoke all on function ${name} from public, anon, authenticated;`), name);
   }
 });
+
+test("the media library lists uploads that have no owner, only from the user's own folder", () => {
+  assert.match(read("app/media/page.tsx"), /createAdminClient\(\)\.storage\.from\("social-media-assets"\)\.list\(userId,/);
+  assert.match(read("app/media/actions.ts"), /createAdminClient\(\)\.storage\.from\(BUCKET\)\.list\(userId,/);
+});

@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isPlatformAvailable } from "@/lib/social/availability";
 import { platformName } from "@/lib/social/platforms";
+import { loadBestTimes } from "@/lib/analytics/load-best-time";
 import { createClient } from "@/lib/supabase/server";
 import { getLoginState } from "@/lib/social/token-lifecycle";
 import { connectHref } from "@/lib/social/youtube-connect";
@@ -57,7 +58,7 @@ async function CreatePostContent({ searchParams }: CreatePostPageProps) {
   const activeUser = users.find((user) => user.id === requestedUser) ?? users[0];
   const timezone = profile.timezone || "Asia/Kolkata";
 
-  const [{ data: accounts }, { data: attentionAccounts }] = await Promise.all([
+  const [{ data: accounts }, { data: attentionAccounts }, bestTimes] = await Promise.all([
     supabase
       .from("socialmedia_social_accounts")
       .select("id, platform, account_name, username, avatar_url, status, token_expires_at")
@@ -72,6 +73,7 @@ async function CreatePostContent({ searchParams }: CreatePostPageProps) {
       .eq("socialmedia_user_id", activeUser.id)
       .neq("status", "connected")
       .order("created_at", { ascending: false }),
+    loadBestTimes(supabase, profileId, timezone),
   ]);
 
   const isExpired = (account: { platform: string; token_expires_at: string | null }) => getLoginState(account.platform, account.token_expires_at) === "expired";
@@ -83,7 +85,7 @@ async function CreatePostContent({ searchParams }: CreatePostPageProps) {
       <PageHeader title="New post"><UserSwitcher users={users} activeId={activeUser.id} /></PageHeader>
 
       {connectedAccounts.length > 0 ? (
-        <PostComposer key={activeUser.id} accounts={connectedAccounts} timezone={timezone} />
+        <PostComposer key={activeUser.id} accounts={connectedAccounts} timezone={timezone} bestTimes={bestTimes} />
       ) : attention.length > 0 ? (
         <EmptyState icon={Link2} title={`Log in again for ${activeUser.name}`} description="The logins for these channels have run out, so posts cannot reach them">
           {attention.filter((account) => isPlatformAvailable(account.platform)).map((account, index) => <Button key={account.id} asChild variant={index === 0 ? "default" : "outline"}><a href={connectHref(account.platform, activeUser.id)}>Reconnect {platformName(account.platform)}</a></Button>)}

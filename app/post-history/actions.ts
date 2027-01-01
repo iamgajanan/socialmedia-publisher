@@ -45,7 +45,7 @@ export async function duplicatePost(_previous: PostActionState, formData: FormDa
   const { supabase, userId } = await getUser();
   const { data: post } = await supabase.from("socialmedia_posts").select("id,content,media_urls,workspace_id,socialmedia_user_id").eq("id", parsed.data.postId).eq("profile_id", userId).maybeSingle();
   if (!post) return { ok: false, message: "Post not found." };
-  const { data: links, error: linksError } = await supabase.from("socialmedia_post_platforms").select("social_account_id").eq("post_id", post.id).not("social_account_id", "is", null);
+  const { data: links, error: linksError } = await supabase.from("socialmedia_post_platforms").select("social_account_id,content_override").eq("post_id", post.id).not("social_account_id", "is", null);
   if (linksError) return { ok: false, message: "The post destinations could not be loaded." };
   if (!links?.length) return { ok: false, message: "The accounts this post went to are no longer connected, so it cannot be duplicated." };
   const { data: linkedAccounts, error: accountsError } = await supabase.from("socialmedia_social_accounts").select("id,socialmedia_user_id").in("id", links.map((link) => link.social_account_id)).eq("profile_id", userId);
@@ -60,7 +60,7 @@ export async function duplicatePost(_previous: PostActionState, formData: FormDa
   if (copyError || !copy) return { ok: false, message: "The post could not be duplicated." };
   const { error: destinationError } = await supabase.from("socialmedia_post_platforms").insert(
     links.map((link) => ({
-      post_id: copy.id, workspace_id: post.workspace_id, socialmedia_user_id: publishingUserId, social_account_id: link.social_account_id, status: "pending",
+      post_id: copy.id, workspace_id: post.workspace_id, socialmedia_user_id: publishingUserId, social_account_id: link.social_account_id, content_override: link.content_override, status: "pending",
       scheduled_at: null, idempotency_key: buildIdempotencyKey(copy.id, link.social_account_id),
       retry_count: 0, next_retry_at: null, last_attempt_at: null,
     })),

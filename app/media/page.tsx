@@ -5,12 +5,15 @@ import { PageHeader } from "@/components/common/page-header";
 import { MediaLibrary } from "@/components/media/media-library";
 import { loadPostMedia } from "@/lib/media/post-media";
 import { findUnusedPaths } from "@/lib/media/unused";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 export const instant = false;
 export const metadata = { title: "Media | OmniSocial" };
 export default async function MediaPage() {
  const supabase=await createClient(); const {data:claims,error:claimsError}=await supabase.auth.getClaims(); if(claimsError||!claims?.claims?.sub) redirect("/auth/login");
- const userId=String(claims.claims.sub); const {data:files,error}=await supabase.storage.from("social-media-assets").list(userId,{limit:1000,sortBy:{column:"created_at",order:"desc"}});
+ // Uploads through a signed link have no owner, so the signed-in client cannot list them.
+ // The folder is the signed-in user's own id.
+ const userId=String(claims.claims.sub); const {data:files,error}=await createAdminClient().storage.from("social-media-assets").list(userId,{limit:1000,sortBy:{column:"created_at",order:"desc"}});
  const initialFiles=(files??[]).filter(f=>f.id&&f.name).map(f=>({path:userId+"/"+f.name,name:f.name,size:f.metadata?.size??0,type:f.metadata?.mimetype??"application/octet-stream",createdAt:f.created_at??null,updatedAt:f.updated_at??null}));
  const postMedia=error?null:await loadPostMedia(supabase,userId).catch(()=>null);
  const unusedPaths=postMedia?findUnusedPaths(initialFiles,postMedia):[];
