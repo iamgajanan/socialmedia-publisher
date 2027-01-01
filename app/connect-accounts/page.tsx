@@ -1,4 +1,4 @@
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Plus } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -47,13 +47,13 @@ export default async function ConnectAccountsPage({ searchParams }: { searchPara
 
       {open.length > 0 && (
         <Card className="gap-0 py-0">
-          <CardHeader className="flex min-h-14 items-center justify-between gap-3 border-b py-2 *:data-[slot=card-action]:self-center [.border-b]:pb-2"><CardTitle>{accounts.length ? "Add another channel" : "Connect your first channel"}</CardTitle></CardHeader>
+          <CardHeader className="flex min-h-14 items-center justify-between gap-3 border-b py-2 *:data-[slot=card-action]:self-center [.border-b]:pb-2"><CardTitle>Add a channel for {activeUser.name}</CardTitle></CardHeader>
           <ul className="divide-y">
             {open.map(([id, description]) => (
               <li key={id} className="flex items-center gap-3 px-5 py-3">
                 <PlatformTile platform={id} />
                 <span className="min-w-0 flex-1"><span className="block text-sm font-medium">{platformName(id)}</span><span className="block text-sm text-muted-foreground">{description}</span></span>
-                {getProviderConfig(id) ? <Button asChild size="sm" variant="outline"><a href={connectHref(id, activeUserId)}>Connect</a></Button> : <span className="text-sm text-muted-foreground">Not available yet</span>}
+                {getProviderConfig(id) ? <Button asChild size="sm"><a href={connectHref(id, activeUserId)} aria-label={`Connect ${platformName(id)}`}><Plus />Connect</a></Button> : <span className="max-w-40 text-right text-xs text-muted-foreground">This copy of the site has no {platformName(id)} keys</span>}
               </li>
             ))}
           </ul>
