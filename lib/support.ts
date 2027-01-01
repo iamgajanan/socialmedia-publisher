@@ -1,2 +1,2 @@
-/** Shown on the public pages and used for error alerts. Empty until the owner chooses an address. */
-export const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL?.trim() || null;
+/** Shown on the help, privacy and terms pages. Also gets error alerts when OPS_ADMIN_EMAILS is empty. */
+export const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL?.trim() || "iamgajanan12@gmail.com";

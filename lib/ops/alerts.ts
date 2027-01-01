@@ -30,7 +30,7 @@ export async function reportAppError({ source, message, route }: AppError) {
 }
 
 async function emailAdmins({ source, message, route }: AppError, fingerprint: string) {
-  const to = (process.env.OPS_ADMIN_EMAILS?.trim() || SUPPORT_EMAIL || "").split(",").map((email) => email.trim()).filter(Boolean);
+  const to = (process.env.OPS_ADMIN_EMAILS?.trim() || SUPPORT_EMAIL).split(",").map((email) => email.trim()).filter(Boolean);
   const apiKey = process.env.RESEND_API_KEY?.trim();
   const from = process.env.RESEND_FROM_EMAIL?.trim();
   if (!to.length || !apiKey || !from) return;

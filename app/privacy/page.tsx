@@ -27,7 +27,7 @@ export default function PrivacyPage() {
         <section><h2 className="text-xl font-medium">Service providers and cookies</h2><p className="mt-2">We use service providers to run OmniSocial, including Vercel for hosting, Supabase for accounts, database, and file storage, and Resend for email. If you use AI content features, the text you provide is sent to OpenAI to generate a result. When you publish, your content is sent to the platforms you choose. We use cookies to keep you signed in and to complete account connections securely, and we save your theme choice in your browser.</p></section>
         <section><h2 className="text-xl font-medium">Security</h2><p className="mt-2">OAuth credentials and access tokens are handled server-side and protected using application security controls. We do not intentionally expose access tokens in the client interface.</p></section>
         <section><h2 className="text-xl font-medium">Retention and deletion</h2><p className="mt-2">Data is retained only as needed to provide the service, maintain account and publishing history, and meet operational or legal requirements. You can disconnect connected social accounts from OmniSocial and revoke authorization with the relevant platform.</p></section>
-        <section><h2 className="text-xl font-medium">Contact</h2><p className="mt-2"><SupportContact about="For privacy questions or requests, write to" fallback="For privacy questions or requests, use the support contact provided by the service operator." /></p></section>
+        <section><h2 className="text-xl font-medium">Contact</h2><p className="mt-2"><SupportContact about="For privacy questions or requests, write to" /></p></section>
       </div>
     </main><SiteFooter /></>
   );

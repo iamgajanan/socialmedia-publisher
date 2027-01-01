@@ -16,7 +16,7 @@ test("browser clients cannot update workspace billing or ownership columns", () 
   assert.match(sql, /revoke update on table public\.socialmedia_workspaces from authenticated;/);
   const columns = grantedColumns("socialmedia_workspaces");
   for (const column of columns) {
-    assert.doesNotMatch(column, /^(id|plan_id|subscription_status|owner_profile_id|stripe_.*)$/);
+    assert.doesNotMatch(column, /^(id|plan_id|subscription_status|owner_profile_id|stripe_.*|razorpay_.*|billing_.*)$/);
   }
 });
 

@@ -1,73 +1,23 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { PAID_PLANS_AVAILABLE } from "@/lib/billing/availability";
+import { createSubscription, getRazorpayPlanId } from "@/lib/billing/razorpay";
+import { withBillingOwner } from "@/lib/billing/request";
+import { PAID_PLANS } from "@/lib/billing/subscription-state";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireWorkspaceAdmin } from "@/lib/workspace/server";
-import { createStripeCheckoutSession, createStripeCustomer, getStripePriceId } from "@/lib/stripe";
 
-const schema = z.object({
-  plan: z.enum(["starter", "pro", "premium"]),
-});
+const schema = z.object({ plan: z.enum(PAID_PLANS) });
 
-function getOrigin(request: Request) {
-  const configured = process.env.SITE_URL?.trim();
-  if (configured) return new URL(configured).origin;
-  return new URL(request.url).origin;
-}
-
+/** Prepares a subscription. Nothing is charged until the person pays in the Razorpay window. */
 export async function POST(request: Request) {
-  if (!PAID_PLANS_AVAILABLE) return NextResponse.json({ error: "Paid plans are not available yet." }, { status: 503 });
-  try {
-    const context = await requireWorkspaceAdmin();
-    const parsed = schema.safeParse(await request.json());
+  return withBillingOwner("checkout", async ({ workspaceId, email }) => {
+    const parsed = schema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: "Choose a valid plan." }, { status: 400 });
-
-    const { plan } = parsed.data;
-    const priceId = getStripePriceId(plan);
-    const origin = getOrigin(request);
-    let customerId = context.workspace.stripe_customer_id;
-    // Billing columns are server-managed: browser roles cannot update them.
-    // The workspace id comes from the verified admin membership above.
-    const admin = createAdminClient();
-    const { data: user } = await context.supabase.auth.getUser();
-    const email = user.user?.email?.trim();
-    if (!email) return NextResponse.json({ error: "Your account email is required for billing." }, { status: 400 });
-
-    if (!customerId) {
-      const customer = await createStripeCustomer({
-        email,
-        name: context.workspace.name,
-        workspaceId: context.workspace.id,
-      });
-      customerId = customer.id;
-      const { error } = await admin
-        .from("socialmedia_workspaces")
-        .update({ stripe_customer_id: customerId, updated_at: new Date().toISOString() })
-        .eq("id", context.workspace.id);
-      if (error) throw new Error(error.message);
-    }
-
-    const session = await createStripeCheckoutSession({
-      customerId,
-      priceId,
-      workspaceId: context.workspace.id,
-      plan,
-      successUrl: `${origin}/billing?checkout=success`,
-      cancelUrl: `${origin}/billing?checkout=cancelled`,
-    });
-
-    if (!session.url) throw new Error("Stripe did not return a checkout URL.");
-    const { error: sessionError } = await admin
-      .from("socialmedia_workspaces")
-      .update({ stripe_checkout_session_id: session.id, stripe_price_id: priceId, stripe_billing_currency: "usd", updated_at: new Date().toISOString() })
-      .eq("id", context.workspace.id);
-    if (sessionError) throw new Error(sessionError.message);
-
-    return NextResponse.json({ url: session.url });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Unable to start Stripe Checkout.";
-    const status = /login|member|workspace/i.test(message) ? 403 : 500;
-    return NextResponse.json({ error: message }, { status });
-  }
+    // The price comes from our own table, never from the browser.
+    const { data: plan, error } = await createAdminClient().from("socialmedia_plans").select("name, monthly_price_inr").eq("code", parsed.data.plan).single();
+    if (error || !(Number(plan.monthly_price_inr) > 0)) throw new Error("The plan has no price.");
+    const planId = await getRazorpayPlanId({ code: parsed.data.plan, name: plan.name, monthlyInr: Number(plan.monthly_price_inr) });
+    const subscription = await createSubscription(planId, { workspace_id: workspaceId, plan: parsed.data.plan });
+    return NextResponse.json({ key: process.env.RAZORPAY_KEY_ID?.trim(), subscriptionId: subscription.id, planName: plan.name, email });
+  });
 }

@@ -14,7 +14,7 @@ export default function TermsPage() {
         <section><h2 className="text-xl font-medium">YouTube</h2><p className="mt-2">OmniSocial uses YouTube API Services. By connecting a YouTube channel or publishing to YouTube through OmniSocial, you agree to be bound by the <a href="https://www.youtube.com/t/terms" className="underline underline-offset-4">YouTube Terms of Service</a>.</p></section>
         <section><h2 className="text-xl font-medium">Acceptable use</h2><p className="mt-2">You must not use OmniSocial to distribute unlawful, fraudulent, abusive, or rights-infringing content, or to circumvent platform safeguards or rate limits.</p></section>
         <section><h2 className="text-xl font-medium">Availability</h2><p className="mt-2">We may change or temporarily suspend features to maintain, secure, or improve the service. Third-party platform availability and permissions are outside our control.</p></section>
-        <section><h2 className="text-xl font-medium">Contact</h2><p className="mt-2"><SupportContact about="For support regarding OmniSocial, write to" fallback="For support regarding OmniSocial, use the support contact provided by the service operator." /></p></section>
+        <section><h2 className="text-xl font-medium">Contact</h2><p className="mt-2"><SupportContact about="For support regarding OmniSocial, write to" /></p></section>
       </div>
     </main><SiteFooter /></>
   );
