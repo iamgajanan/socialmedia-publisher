@@ -64,7 +64,7 @@ export async function recoverStalePublishing(supabase: Admin, now: string) {
 export async function lookUpUnknownResults(supabase: Admin, now: string) {
   const { data: links } = await supabase
     .from("socialmedia_post_platforms")
-    .select("id,post_id,social_account_id,sent_at")
+    .select("id,post_id,social_account_id,sent_at,content_override")
     .eq("status", "failed")
     .eq("needs_check", true)
     .lte("next_retry_at", now)
@@ -72,7 +72,7 @@ export async function lookUpUnknownResults(supabase: Admin, now: string) {
 
   for (const link of links ?? []) {
     const foundId = link.social_account_id && link.sent_at
-      ? await findOnNetwork(supabase, link.post_id, link.social_account_id, link.sent_at).catch((error) => {
+      ? await findOnNetwork(supabase, link.post_id, link.social_account_id, link.sent_at, link.content_override).catch((error) => {
           console.error("[publishing] could not look up an unknown result", { linkId: link.id, message: error instanceof Error ? error.message : "Unknown error" });
           return null;
         })
@@ -89,7 +89,7 @@ export async function lookUpUnknownResults(supabase: Admin, now: string) {
   }
 }
 
-async function findOnNetwork(supabase: Admin, postId: string, accountId: string, sentAt: string) {
+async function findOnNetwork(supabase: Admin, postId: string, accountId: string, sentAt: string, ownText: string | null) {
   const [{ data: post }, { data: account }, { data: known }] = await Promise.all([
     supabase.from("socialmedia_posts").select("content,publish_options").eq("id", postId).maybeSingle(),
     supabase.from("socialmedia_social_accounts").select("id,platform,external_account_id,account_name,username,metadata,token_expires_at").eq("id", accountId).maybeSingle(),
@@ -101,5 +101,5 @@ async function findOnNetwork(supabase: Admin, postId: string, accountId: string,
   const target = account as PublisherAccount;
   const recent = await publisher.listRecent(target, await getUsableAccessToken(target));
   const youtube = account.platform === "youtube" ? (post.publish_options as { youtube?: { description?: string } } | null)?.youtube : undefined;
-  return findSentPost(recent, youtube?.description ?? String(post.content ?? ""), sentAt, new Set((known ?? []).map((row) => String(row.platform_post_id))));
+  return findSentPost(recent, youtube?.description ?? ownText ?? String(post.content ?? ""), sentAt, new Set((known ?? []).map((row) => String(row.platform_post_id))));
 }

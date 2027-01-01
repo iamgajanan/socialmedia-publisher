@@ -5,10 +5,12 @@ import { redirect } from "next/navigation";
 import { DeliveryTrail, StatusDot, statusLabel } from "@/components/common/delivery";
 import { EmptyState } from "@/components/common/empty-state";
 import { PageHeader } from "@/components/common/page-header";
+import { CalendarDay, CalendarDrag, CalendarPostLink } from "@/components/schedule/drag";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { loadCalendarPosts, type CalendarPost } from "@/lib/posts/deliveries";
 import { addDays, dayKey, formatDay, formatTime, monthDays, parseMonth, shiftMonth, startOfDay } from "@/lib/scheduling/calendar";
+import { toLocalInput } from "@/lib/scheduling/local-input";
 import { normalizeTimeZone } from "@/lib/scheduling/timezone";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
@@ -52,26 +54,26 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
         <>
           <Card className="hidden gap-0 overflow-hidden py-0 md:block">
             <div className="grid grid-cols-7 border-b text-sm text-muted-foreground">{WEEKDAYS.map((name) => <div key={name} className="px-3 py-2.5">{name}</div>)}</div>
-            <ol className="-mr-px -mb-px grid grid-cols-7">
+            <CalendarDrag><ol className="-mr-px -mb-px grid grid-cols-7">
               {days.map((day) => {
                 const dayPosts = byDay.get(day) ?? [];
                 const shown = openDay === day ? dayPosts : dayPosts.slice(0, MAX_PER_DAY);
                 const outside = !day.startsWith(month);
                 return (
-                  <li key={day} className={cn("min-h-32 min-w-0 border-r border-b p-2", outside && "bg-muted/50")}>
+                  <CalendarDay key={day} day={day} accepts={day >= today} className={cn("min-h-32 min-w-0 border-r border-b p-2", outside && "bg-muted/50")}>
                     <span className={cn("inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1 text-sm tabular-nums", day === today ? "bg-primary font-medium text-primary-foreground" : outside && "text-muted-foreground")}><span className="sr-only">{formatDay(day, { weekday: "long", month: "long" })} </span>{Number(day.slice(8))}</span>
                     <div className="mt-1 space-y-1">
                       {shown.map((post) => (
-                        <Link key={post.id} href={`/post-history/${post.id}`} title={`${post.content.slice(0, 140)} (${statusLabel(post.status)})`} className="flex min-w-0 items-center gap-1.5 rounded-md bg-muted px-1.5 py-1 text-xs transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
+                        <CalendarPostLink key={post.id} href={`/post-history/${post.id}`} move={post.status === "scheduled" ? { id: post.id, day, time: toLocalInput(post.at, timeZone).slice(11) } : null} title={`${post.content.slice(0, 140)} (${statusLabel(post.status)})`} className="flex min-w-0 items-center gap-1.5 rounded-md bg-muted px-1.5 py-1 text-xs transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
                           <StatusDot status={post.status} /><span className="shrink-0 text-muted-foreground tabular-nums">{formatTime(post.at, timeZone)}</span><span className="truncate">{post.content}</span>
-                        </Link>
+                        </CalendarPostLink>
                       ))}
                       {dayPosts.length > shown.length && <Link href={`/schedule?month=${month}&day=${day}`} scroll={false} className="block px-1.5 text-xs text-muted-foreground underline-offset-4 hover:underline">{dayPosts.length - shown.length} more</Link>}
                     </div>
-                  </li>
+                  </CalendarDay>
                 );
               })}
-            </ol>
+            </ol></CalendarDrag>
           </Card>
 
           <div className="space-y-5 md:hidden">
@@ -85,7 +87,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
             ))}
             {!inMonth.length && <EmptyState icon={CalendarDays} title="Nothing this month" description="Schedule a post and it appears on its day"><Button asChild><Link href="/create-post">Write a post</Link></Button></EmptyState>}
           </div>
-          <p className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">{["scheduled", "publishing", "published", "failed"].map((status) => <span key={status} className="flex items-center gap-2"><StatusDot status={status} />{statusLabel(status)}</span>)}</p>
+          <p className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">{["scheduled", "publishing", "published", "failed"].map((status) => <span key={status} className="flex items-center gap-2"><StatusDot status={status} />{statusLabel(status)}</span>)}<span className="ml-auto hidden md:block">Drag a scheduled post to move it to another day</span></p>
         </>
       )}
     </div>

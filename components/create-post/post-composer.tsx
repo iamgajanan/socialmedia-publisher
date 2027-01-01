@@ -15,6 +15,7 @@ import { Card } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/components/ui/toast-provider";
 import { getPlatformMediaIssues, getUploadMediaCapability, mediaTypeFromPath } from "@/lib/publishing/media-capabilities";
+import type { BestTimes } from "@/lib/analytics/best-time";
 import { toLocalInput } from "@/lib/scheduling/local-input";
 import { isPlatformAvailable } from "@/lib/social/availability";
 import { formatHandle } from "@/lib/social/handle";
@@ -28,8 +29,11 @@ const limitFor = (platform: string) => LIMITS[platform] ?? 5000;
 
 const initialState: SaveDraftState = { ok: false, message: "" };
 
-export function PostComposer({ accounts, timezone = "Asia/Kolkata", initialPost }: { accounts: Account[]; timezone?: string; initialPost?: { id: string; content: string; accountIds: string[]; mediaPaths: string[]; media?: UploadedMedia[]; mode: "draft" | "schedule"; scheduledAt: string | null } }) {
+export function PostComposer({ accounts, timezone = "Asia/Kolkata", bestTimes, initialPost }: { accounts: Account[]; timezone?: string; bestTimes?: BestTimes | null; initialPost?: { id: string; content: string; channelTexts?: Record<string, string>; accountIds: string[]; mediaPaths: string[]; media?: UploadedMedia[]; mode: "draft" | "schedule"; scheduledAt: string | null } }) {
   const [content, setContent] = useState(initialPost?.content ?? "");
+  // Texts that differ from the main one, by platform.
+  const [channelTexts, setChannelTexts] = useState<Record<string, string>>(initialPost?.channelTexts ?? {});
+  const [editing, setEditing] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>(() => {
     const availableAccountIds = accounts.filter((account) => isPlatformAvailable(account.platform)).map((account) => account.id);
     return (initialPost?.accountIds ?? availableAccountIds).filter((id) => availableAccountIds.includes(id));
@@ -58,6 +62,8 @@ export function PostComposer({ accounts, timezone = "Asia/Kolkata", initialPost 
     }
     if (state.ok) {
       setContent("");
+      setChannelTexts({});
+      setEditing(null);
       setMedia([]);
       setScheduledAtLocal("");
     }
@@ -69,9 +75,21 @@ export function PostComposer({ accounts, timezone = "Asia/Kolkata", initialPost 
   const mediaTypes = useMemo(() => media.map((item) => item.type || mediaTypeFromPath(item.path)).filter(Boolean), [media]);
   const mediaIssues = useMemo(() => getPlatformMediaIssues(selectedPlatforms, mediaTypes), [selectedPlatforms, mediaTypes]);
   const previewAccount = selectedAccounts.find((account) => account.platform === previewPlatform) ?? selectedAccounts[0];
-  const overLimit = selectedPlatforms.some((platform) => content.length > limitFor(platform));
+  const editedPlatform = editing && selectedPlatforms.includes(editing) ? editing : null;
+  const textFor = (platform: string) => channelTexts[platform]?.trim() ? channelTexts[platform] : content;
+  const sentTexts = Object.fromEntries(selectedPlatforms.filter((platform) => textFor(platform) !== content).map((platform) => [platform, textFor(platform)]));
+  const overLimit = selectedPlatforms.some((platform) => textFor(platform).length > limitFor(platform));
   const canSave = content.trim().length > 0 && selected.length > 0 && !overLimit;
   const canPublish = canSave && mediaIssues.length === 0;
+
+  function editText(platform: string | null) {
+    setEditing(platform);
+    if (platform) setPreviewPlatform(platform);
+  }
+
+  function resetText(platform: string) {
+    setChannelTexts((current) => Object.fromEntries(Object.entries(current).filter(([key]) => key !== platform)));
+  }
 
   function toggleAccount(id: string) {
     setSelected((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
@@ -97,6 +115,7 @@ export function PostComposer({ accounts, timezone = "Asia/Kolkata", initialPost 
       {media.map((item) => <input key={item.path} type="hidden" name="mediaPaths" value={item.path} />)}
       {initialPost?.id && <input type="hidden" name="postId" value={initialPost.id} />}
       <input type="hidden" name="content" value={content} />
+      <input type="hidden" name="channelTexts" value={JSON.stringify(sentTexts)} />
       <input type="hidden" name="timezone" value={timezone} />
       <input ref={intentRef} type="hidden" name="intent" defaultValue="draft" />
       <input ref={scheduledRef} type="hidden" name="scheduledAtLocal" defaultValue="" />
@@ -125,11 +144,25 @@ export function PostComposer({ accounts, timezone = "Asia/Kolkata", initialPost 
         </fieldset>
 
         <div className="p-4 sm:p-5">
-          <textarea value={content} onChange={(event) => setContent(event.target.value)} spellCheck placeholder="What do you want to share?" aria-label="Post text" className="field-sizing-content min-h-52 w-full resize-none bg-transparent text-base leading-7 outline-none placeholder:text-muted-foreground" />
+          {selectedPlatforms.length > 1 && (
+            <div className="mb-3 flex flex-wrap items-center gap-1" role="group" aria-label="Which text to edit">
+              {[null, ...selectedPlatforms].map((platform) => (
+                <button key={platform ?? "all"} type="button" aria-pressed={platform === editedPlatform} onClick={() => editText(platform)} className={cn("flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring", platform === editedPlatform && "bg-muted text-foreground")}>
+                  {platform ? <><PlatformIcon platform={platform} className="size-3.5" /><span className="max-sm:sr-only">{platformName(platform)}</span>{sentTexts[platform] !== undefined && <span className="size-1.5 rounded-full bg-primary"><span className="sr-only">, own text</span></span>}</> : "All channels"}
+                </button>
+              ))}
+            </div>
+          )}
+          <textarea value={editedPlatform ? channelTexts[editedPlatform] ?? content : content} onChange={(event) => { const text = event.target.value; if (editedPlatform) setChannelTexts((current) => ({ ...current, [editedPlatform]: text })); else setContent(text); }} spellCheck placeholder={editedPlatform ? content || `What do you want to share on ${platformName(editedPlatform)}?` : "What do you want to share?"} aria-label={editedPlatform ? `Text for ${platformName(editedPlatform)}` : "Post text"} className="field-sizing-content min-h-52 w-full resize-none bg-transparent text-base leading-7 outline-none placeholder:text-muted-foreground" />
+          {editedPlatform && (
+            <p className="mt-1 flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
+              {sentTexts[editedPlatform] === undefined ? `Same as all channels. Type here to change it only on ${platformName(editedPlatform)}.` : <>Only on {platformName(editedPlatform)}<Button type="button" variant="ghost" size="sm" onClick={() => resetText(editedPlatform)}>Use the main text</Button></>}
+            </p>
+          )}
           {selectedPlatforms.length > 0 && (
             <ul aria-label="Characters left" className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-muted-foreground tabular-nums">
               {selectedPlatforms.map((platform) => {
-                const left = limitFor(platform) - content.length;
+                const left = limitFor(platform) - textFor(platform).length;
                 return <li key={platform} title={`${platformName(platform)} allows ${limitFor(platform).toLocaleString("en-IN")} characters`} className={cn("flex items-center gap-1.5", left < 0 && "font-medium text-destructive")}><PlatformIcon platform={platform} className="size-3.5" /><span className="sr-only">{platformName(platform)}: </span>{left < 0 ? `${Math.abs(left).toLocaleString("en-IN")} over` : left.toLocaleString("en-IN")}</li>;
               })}
             </ul>
@@ -153,7 +186,7 @@ export function PostComposer({ accounts, timezone = "Asia/Kolkata", initialPost 
         <div className="sticky bottom-0 z-10 flex items-center justify-end gap-2 rounded-b-xl border-t bg-card p-3 max-sm:*:flex-1 max-sm:*:px-2 max-sm:[&>button>svg]:hidden sm:px-5">
           <p className="mr-auto hidden text-sm text-muted-foreground sm:block" role="status">{pending ? "Saving" : selected.length ? destinationSummary : "Choose at least one channel"}</p>
           <Button type="button" variant="ghost" disabled={!canSave || pending} onClick={() => submit("draft")}>{pending && <Spinner />}Save draft</Button>
-          <SchedulePicker value={scheduledAtLocal} timezone={timezone} disabled={!canPublish} pending={pending} onSchedule={(when) => submit("schedule", when)} />
+          <SchedulePicker bestTimes={bestTimes} value={scheduledAtLocal} timezone={timezone} disabled={!canPublish} pending={pending} onSchedule={(when) => submit("schedule", when)} />
           <ConfirmDialog
             trigger={<Button type="button" disabled={!canPublish || pending}><Send />Publish now</Button>}
             title={`Publish to ${destinationSummary}?`}
@@ -166,7 +199,7 @@ export function PostComposer({ accounts, timezone = "Asia/Kolkata", initialPost 
         </div>
       </Card>
 
-      <PostPreview accounts={selectedAccounts} active={previewAccount} onSelect={setPreviewPlatform} content={content} media={media} />
+      <PostPreview accounts={selectedAccounts} active={previewAccount} onSelect={setPreviewPlatform} content={previewAccount ? textFor(previewAccount.platform) : content} media={media} />
     </form>
   );
 }

@@ -181,7 +181,7 @@ export async function runPublishingWorker(): Promise<PublishingWorkerResult> {
 
     const { data: links, error: linksError } = await supabase
       .from("socialmedia_post_platforms")
-      .select("id,post_id,social_account_id,status,platform_post_id,retry_count,max_retries")
+      .select("id,post_id,social_account_id,status,platform_post_id,retry_count,max_retries,content_override")
       .eq("post_id", post.id);
 
     if (linksError || !links?.length) {
@@ -229,7 +229,7 @@ export async function runPublishingWorker(): Promise<PublishingWorkerResult> {
         retry_count: link.retry_count ?? 0,
         max_retries: link.max_retries ?? 3,
         account: account as PublisherAccount,
-        content: String(post.content ?? ""),
+        content: String(link.content_override ?? post.content ?? ""),
         mediaPaths: Array.isArray(post.media_urls)
           ? post.media_urls.filter((v: unknown): v is string => typeof v === "string")
           : [],

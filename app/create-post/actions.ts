@@ -13,6 +13,7 @@ import { isPlatformAvailable } from "@/lib/social/availability";
 import { runPublishingWorker } from "@/lib/publishing/worker";
 import { enqueueNotification } from "@/lib/notifications";
 import { getPostTitle } from "@/lib/notifications/email";
+import { parseChannelTexts } from "@/lib/posts/channel-text";
 import { mediaTypeFromPath, validateMediaSelection } from "@/lib/publishing/media-capabilities";
 
 const draftSchema = z.object({
@@ -48,6 +49,8 @@ export async function saveDraft(_previous: SaveDraftState, formData: FormData): 
     timezone: typeof formData.get("timezone") === "string" ? String(formData.get("timezone")) : "Asia/Kolkata",
   });
   if (!parsed.success) return { ok: false, kind: "error", message: parsed.error.issues[0]?.message ?? "Please review the post." };
+  const channelTexts = parseChannelTexts(formData.get("channelTexts"), parsed.data.content);
+  if (!channelTexts) return { ok: false, kind: "error", message: "One of the channel texts is not valid. Each can have up to 5,000 characters." };
 
   const supabase = await createClient();
   const { data: claims, error: claimsError } = await supabase.auth.getClaims();
@@ -88,6 +91,7 @@ export async function saveDraft(_previous: SaveDraftState, formData: FormData): 
     return { ok: false, kind: "error", message: "Select destinations from one publishing user at a time." };
   }
   const publishingUserId = publishingUserIds[0]!;
+  const platformByAccountId = new Map(selectedAccountRows.data.map((account) => [account.id as string, account.platform as string]));
 
   const selectedPlatforms = [...new Set((selectedAccountRows.data ?? []).map((account) => account.platform))];
   if (selectedPlatforms.some((platform) => !isPlatformAvailable(platform))) return { ok: false, kind: "error", message: "One or more selected platforms are not available in OmniSocial yet." };
@@ -154,7 +158,7 @@ export async function saveDraft(_previous: SaveDraftState, formData: FormData): 
   }
 
   const { error: linksError } = await supabase.from("socialmedia_post_platforms").insert(
-    accountIds.map((socialAccountId) => ({ post_id: postId, social_account_id: socialAccountId, socialmedia_user_id: publishingUserId, workspace_id: workspaceId, status: parsed.data.mode === "schedule" ? "scheduled" : "pending", scheduled_at: scheduledAt, idempotency_key: buildIdempotencyKey(postId!, socialAccountId) })),
+    accountIds.map((socialAccountId) => ({ post_id: postId, social_account_id: socialAccountId, socialmedia_user_id: publishingUserId, workspace_id: workspaceId, content_override: channelTexts.get(platformByAccountId.get(socialAccountId) ?? "") ?? null, status: parsed.data.mode === "schedule" ? "scheduled" : "pending", scheduled_at: scheduledAt, idempotency_key: buildIdempotencyKey(postId!, socialAccountId) })),
   );
   if (linksError) {
     if (createdNewPost && postId) {
