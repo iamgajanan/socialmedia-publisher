@@ -80,14 +80,14 @@ export async function retryPost(_previous: PostActionState, formData: FormData):
   const { supabase, userId } = await getUser();
   const { data: post } = await supabase.from("socialmedia_posts").select("id,status").eq("id", parsed.data.postId).eq("profile_id", userId).maybeSingle();
   if (!post || post.status !== "failed") return { ok: false, message: "Only failed posts can be retried." };
-  const { data: failedLinks } = await supabase.from("socialmedia_post_platforms").select("id,status").eq("post_id", post.id).eq("status", "failed").not("social_account_id", "is", null);
-  if (!failedLinks?.length) return { ok: false, message: "There are no failed destinations left to retry. Their accounts may have been disconnected." };
+  const { data: failedLinks } = await supabase.from("socialmedia_post_platforms").select("id,status").eq("post_id", post.id).eq("status", "failed").eq("needs_check", false).not("social_account_id", "is", null);
+  if (!failedLinks?.length) return { ok: false, message: "There is nothing to retry. Either the account was disconnected, or the post may already be online and needs your check first." };
   const scheduledAt = new Date(Date.now() + 60_000).toISOString();
   const { error: postError } = await supabase.from("socialmedia_posts").update({ status: "scheduled", scheduled_at: scheduledAt }).eq("id", post.id).eq("profile_id", userId).eq("status", "failed");
   if (postError) return { ok: false, message: "The post could not be queued for retry." };
   const { error } = await supabase.from("socialmedia_post_platforms").update({
     status: "scheduled", scheduled_at: scheduledAt, error_message: null, next_retry_at: null, last_attempt_at: null,
-  }).eq("post_id", post.id).eq("status", "failed").not("social_account_id", "is", null);
+  }).eq("post_id", post.id).eq("status", "failed").eq("needs_check", false).not("social_account_id", "is", null);
   if (error) return { ok: false, message: "The failed destinations could not be queued." };
   revalidatePath("/post-history");
   revalidatePath("/schedule");
@@ -111,4 +111,40 @@ export async function queuePublishNow(_previous: PostActionState, formData: Form
   revalidatePath("/schedule");
   revalidatePath("/dashboard");
   return { ok: true, kind: "scheduled", message: "Your post is queued and will publish soon." };
+}
+
+const checkSchema = z.object({ postId: z.string().uuid(), deliveryId: z.string().uuid(), answer: z.enum(["online", "missing"]) });
+
+/** The person looked at the channel and tells us whether the post with an unknown result is there. */
+export async function answerDeliveryCheck(_previous: PostActionState, formData: FormData): Promise<PostActionState> {
+  const parsed = checkSchema.safeParse({ postId: formData.get("postId"), deliveryId: formData.get("deliveryId"), answer: formData.get("answer") });
+  if (!parsed.success) return { ok: false, message: "Invalid post." };
+  const { supabase, userId } = await getUser();
+  const { postId, deliveryId, answer } = parsed.data;
+  const { data: post } = await supabase.from("socialmedia_posts").select("id,status").eq("id", postId).eq("profile_id", userId).maybeSingle();
+  if (!post || post.status === "publishing") return { ok: false, message: "This post is being sent right now. Try again in a minute." };
+
+  const now = new Date().toISOString();
+  const { data: delivery, error } = await supabase
+    .from("socialmedia_post_platforms")
+    .update(answer === "online"
+      ? { status: "published", published_at: now, needs_check: false, error_message: null, next_retry_at: null }
+      : { status: "scheduled", scheduled_at: now, needs_check: false, sent_at: null, error_message: null, next_retry_at: null, last_attempt_at: null, retry_count: 0 })
+    .eq("id", deliveryId).eq("post_id", postId).eq("status", "failed").eq("needs_check", true)
+    .select("id").maybeSingle();
+  if (error || !delivery) return { ok: false, message: "This was already answered. Refresh the page." };
+
+  const { data: links } = await supabase.from("socialmedia_post_platforms").select("status,published_at").eq("post_id", postId);
+  const active = (links ?? []).filter((link) => link.status !== "skipped");
+  if (answer === "missing") {
+    await supabase.from("socialmedia_posts").update({ status: "scheduled", scheduled_at: now }).eq("id", postId).eq("profile_id", userId);
+  } else if (post.status === "failed" && active.every((link) => link.status === "published")) {
+    await supabase.from("socialmedia_posts").update({ status: "published", published_at: now, scheduled_at: null }).eq("id", postId).eq("profile_id", userId).eq("status", "failed");
+  }
+  revalidatePath("/post-history");
+  revalidatePath("/dashboard");
+  revalidatePath("/schedule");
+  return answer === "online"
+    ? { ok: true, kind: "success", message: "Marked as published." }
+    : { ok: true, kind: "scheduled", message: "Sending it again within a minute." };
 }

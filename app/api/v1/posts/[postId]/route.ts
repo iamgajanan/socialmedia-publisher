@@ -232,7 +232,8 @@ export async function PATCH(request: Request, context: RouteContext) {
       .from("socialmedia_post_platforms")
       .update({ scheduled_at: updatedPost.status === "scheduled" ? scheduledAt : null, status: destinationStatus })
       .eq("post_id", post.id)
-      .neq("status", "skipped");
+      .eq("needs_check", false)
+      .in("status", ["pending", "scheduled", "failed"]);
 
     if (destinationUpdateError) {
       console.error("api_post_destinations_update_failed", {

@@ -58,7 +58,7 @@ export function renderNotificationEmail(eventType: string, payload: Notification
     loginExpiring ? `Reconnect ${accountPlatform || "your social account"} soon` :
     eventType === "post_scheduled" ? "Post scheduled" :
     eventType === "post_published" ? "Post published successfully" :
-    eventType === "post_failed" ? "Post publishing failed" :
+    eventType === "post_failed" ? (payload.uncertain ? "Please check your post" : "Post publishing failed") :
     eventType === "account_disconnected" ? "Social account disconnected" :
     "Social account token expired";
 
@@ -67,6 +67,7 @@ export function renderNotificationEmail(eventType: string, payload: Notification
     eventType === "token_expired" ? "This login no longer works, so posts to it will fail. Open Connected platforms in OmniSocial and reconnect it." :
     eventType === "post_scheduled" ? "Your post is scheduled and will be published at the time below." :
     eventType === "post_published" ? "Your post was successfully published to the selected destinations." :
+    eventType === "post_failed" && payload.uncertain ? "We lost the connection while sending your post, so it may already be online. Check the channel, then open the post in OmniSocial and choose what to do." :
     eventType === "post_failed" ? "Your post could not be published to one or more destinations." :
     eventType === "account_disconnected" ? "A social account was disconnected." :
     "A social account needs attention.";
@@ -84,7 +85,7 @@ export function renderNotificationEmail(eventType: string, payload: Notification
   if (eventType.startsWith("post_")) {
     details.push(["Post", postTitle]);
     if (platforms) details.push([eventType === "post_scheduled" ? "Publishing to" : "Published to", platforms]);
-    if (failedPlatforms) details.push(["Failed on", failedPlatforms]);
+    if (failedPlatforms) details.push([payload.uncertain ? "Check on" : "Failed on", failedPlatforms]);
     if (scheduledAt && eventType === "post_scheduled") details.push(["Scheduled for", `${scheduledAt} (${timezone})`]);
     if (publishedAt && eventType === "post_published") details.push(["Published at", `${publishedAt} (${timezone})`]);
     if (postId) details.push(["Post ID", postId]);

@@ -14,12 +14,13 @@ test("only daily jobs use Vercel Cron; minute-level workers stay external", () =
   const cronConfig = existsSync("vercel.json") ? JSON.parse(readFileSync("vercel.json", "utf8")) : { crons: [] };
   assert.deepEqual(cronConfig.crons, [{ path: "/api/cron/analytics", schedule: "15 11 * * *" }, { path: "/api/cron/token-renewal", schedule: "30 3 * * *" }]);
   assert.equal(cronConfig.crons.some((cron) => ["/api/cron/publish", "/api/cron/notifications"].includes(cron.path)), false);
-  const publishRoute = readFileSync("app/api/cron/publish/route.ts", "utf8");
-  const notificationRoute = readFileSync("app/api/cron/notifications/route.ts", "utf8");
-  assert.match(publishRoute, /CRON_SECRET/);
-  assert.match(notificationRoute, /CRON_SECRET/);
-  assert.match(publishRoute, /authorization/i);
-  assert.match(notificationRoute, /authorization/i);
+  const jobs = readFileSync("lib/ops/jobs.ts", "utf8");
+  for (const job of ["publish", "notifications", "webhooks"]) {
+    assert.match(readFileSync(`app/api/cron/${job}/route.ts`, "utf8"), new RegExp(`handleCronRequest\\(request, "${job}"\\)`));
+  }
+  assert.match(jobs, /CRON_SECRET/);
+  assert.match(jobs, /timingSafeEqual/);
+  assert.ok(jobs.indexOf("hasCronSecret(request)") < jobs.indexOf("const result = await runJob(job)"));
 });
 
 test("production environment contract documents required secrets", () => {

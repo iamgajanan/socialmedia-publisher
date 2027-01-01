@@ -1,10 +1,19 @@
 import "server-only";
-import { providerFetch } from "./http";
+import { PROVIDER_SEND_TIMEOUT_MS, providerFetch } from "./http";
 import { buildYoutubeMetadata } from "../youtube-options";
 import { PublisherError, type Publisher } from "./types";
 
 export const youtubePublisher: Publisher = {
   platform: "youtube",
+  marksSend: true,
+  async listRecent(_account, accessToken) {
+    const headers = { Authorization: `Bearer ${accessToken}` };
+    const channels = await (await providerFetch("https://www.googleapis.com/youtube/v3/channels?part=contentDetails&mine=true", { headers })).json() as { items?: { contentDetails?: { relatedPlaylists?: { uploads?: string } } }[] };
+    const uploads = channels.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
+    if (!uploads) return [];
+    const list = await (await providerFetch(`https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=15&playlistId=${encodeURIComponent(uploads)}`, { headers })).json() as { items?: { snippet?: { description?: string; publishedAt?: string; resourceId?: { videoId?: string } } }[] };
+    return (list.items ?? []).flatMap((item) => item.snippet?.resourceId?.videoId ? [{ id: item.snippet.resourceId.videoId, text: item.snippet.description ?? "", createdAt: item.snippet.publishedAt ?? "" }] : []);
+  },
   validate(input) {
     if (input.media.length !== 1 || !input.media[0].mimeType.startsWith("video/")) throw new PublisherError("YouTube publishing requires exactly one video.", { code: "youtube_video_required" });
     if (input.content.length > 5000) throw new PublisherError("YouTube description exceeds 5,000 characters.", { code: "content_too_long" });
@@ -20,7 +29,8 @@ export const youtubePublisher: Publisher = {
     const suffix = encoder.encode(`\r\n--${boundary}--\r\n`);
     const body = new Uint8Array(prefix.byteLength + bytes.byteLength + suffix.byteLength);
     body.set(prefix, 0); body.set(new Uint8Array(bytes), prefix.byteLength); body.set(suffix, prefix.byteLength + bytes.byteLength);
-    const response = await providerFetch("https://www.googleapis.com/upload/youtube/v3/videos?part=snippet,status&uploadType=multipart", { method: "POST", headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": `multipart/related; boundary=${boundary}` }, body });
+    await input.beforeSend?.();
+    const response = await providerFetch("https://www.googleapis.com/upload/youtube/v3/videos?part=snippet,status&uploadType=multipart", { method: "POST", headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": `multipart/related; boundary=${boundary}` }, body }, PROVIDER_SEND_TIMEOUT_MS);
     const data = await response.json() as { id?: string };
     if (!data.id) throw new PublisherError("YouTube accepted the upload but did not return a video ID.", { code: "missing_video_id" });
     return { platformPostId: data.id };

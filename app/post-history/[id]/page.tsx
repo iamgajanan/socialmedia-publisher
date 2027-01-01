@@ -6,6 +6,7 @@ import { PostStatus } from "@/components/common/delivery";
 import { PageHeader } from "@/components/common/page-header";
 import { PlatformTile } from "@/components/common/platform-icon";
 import { MediaStrip } from "@/components/media/media-strip";
+import { DeliveryCheck } from "@/components/post-history/delivery-check";
 import { PostActions } from "@/components/post-history/post-actions";
 import { PublishingRefresh } from "@/components/post-history/publishing-refresh";
 import { RescheduleForm } from "@/components/schedule/reschedule-form";
@@ -27,7 +28,7 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
   const userId = String(claims.claims.sub);
   const { data: post } = await supabase.from("socialmedia_posts").select("id,content,status,scheduled_at,published_at,created_at,updated_at,media_urls").eq("id",id).eq("profile_id",userId).maybeSingle();
   if (!post) notFound();
-  const { data: links } = await supabase.from("socialmedia_post_platforms").select("id,status,platform_post_id,error_message,scheduled_at,published_at,social_account_id,retry_count,max_retries,next_retry_at,last_attempt_at,idempotency_key,platform,account_platform,account_label").eq("post_id",id).order("created_at");
+  const { data: links } = await supabase.from("socialmedia_post_platforms").select("id,status,platform_post_id,error_message,scheduled_at,published_at,social_account_id,retry_count,max_retries,next_retry_at,last_attempt_at,idempotency_key,needs_check,platform,account_platform,account_label").eq("post_id",id).order("created_at");
   const accountIds=(links??[]).map((x)=>x.social_account_id).filter((x):x is string=>Boolean(x));
   const { data: accounts } = accountIds.length ? await supabase.from("socialmedia_social_accounts").select("id,platform,account_name,username,provider_account_url").in("id",accountIds).eq("profile_id",userId) : {data:[]};
   const accountMap=new Map((accounts??[]).map((a)=>[a.id,a]));
@@ -67,10 +68,12 @@ export default async function PostDetailPage({ params }: { params: Promise<{ id:
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0"><p className="truncate text-sm font-medium">{account?.account_name ?? link.account_label ?? "Disconnected account"}</p><p className="truncate text-xs text-muted-foreground">{platformName(platform)}{account?.username ? `, ${formatHandle(account.username)}` : ""}</p></div>
-                        <PostStatus status={link.status} className="text-xs" />
+                        <PostStatus status={link.needs_check ? "unconfirmed" : link.status} className="text-xs" />
                       </div>
                       {link.error_message && link.status !== "published" && <p className="mt-2 text-sm leading-5 break-words text-destructive">{link.error_message}</p>}
-                      {link.next_retry_at && <p className="mt-1.5 text-xs text-muted-foreground tabular-nums">Trying again {formatDateTime(link.next_retry_at, timezone)}, attempt {Number(link.retry_count) + 1} of {link.max_retries}</p>}
+                      {link.needs_check && !link.next_retry_at && <DeliveryCheck postId={id} deliveryId={link.id} channel={account?.account_name ?? platformName(platform)} />}
+                      {link.needs_check && link.next_retry_at && <p className="mt-1.5 text-xs text-muted-foreground tabular-nums">Looking on the channel {formatDateTime(link.next_retry_at, timezone)}</p>}
+                      {link.next_retry_at && !link.needs_check && <p className="mt-1.5 text-xs text-muted-foreground tabular-nums">Trying again {formatDateTime(link.next_retry_at, timezone)}, attempt {Number(link.retry_count) + 1} of {link.max_retries}</p>}
                       {link.status === "published" && link.published_at && <p className="mt-1.5 text-xs text-muted-foreground tabular-nums">{formatDateTime(link.published_at, timezone)}</p>}
                       {link.status === "published" && platform === "youtube" && link.platform_post_id && <a href={`https://www.youtube.com/watch?v=${encodeURIComponent(link.platform_post_id)}`} target="_blank" rel="noreferrer" className="mt-1.5 inline-flex items-center gap-1 text-xs underline underline-offset-4">Open on YouTube<ExternalLink className="size-3" /></a>}
                     </div>

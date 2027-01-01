@@ -102,6 +102,11 @@ export default async function OpsPage() {
     .order("started_at", { ascending: false })
     .limit(12);
 
+  const [{ data: appErrors }, { data: jobHealth }] = await Promise.all([
+    admin.from("socialmedia_app_errors").select("fingerprint,source,message,route,seen_count,last_seen_at").order("last_seen_at", { ascending: false }).limit(10),
+    admin.rpc("socialmedia_job_health").maybeSingle<{ last_tick_at: string | null; last_wake_at: string | null; late_posts: number }>(),
+  ]);
+
   const metricCards = [
     ["Signups", signups, Users],
     ["Active users · 30d", activeUsers, Activity],
@@ -154,6 +159,19 @@ export default async function OpsPage() {
                 <Badge variant={value > 0 ? "destructive" : "secondary"}>{formatNumber(value)}</Badge>
               </div>
             ))}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle>Errors in the app</CardTitle></CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-sm text-muted-foreground tabular-nums">Last check for due work {formatDate(jobHealth?.last_tick_at ?? null)}, last time there was some {formatDate(jobHealth?.last_wake_at ?? null)}, late posts {formatNumber(Number(jobHealth?.late_posts ?? 0))}</p>
+            {(appErrors ?? []).length ? appErrors?.map((item) => (
+              <div key={item.fingerprint} className="rounded-lg border p-3">
+                <div className="flex items-center justify-between gap-3 text-xs"><span className="truncate font-medium">{item.route ?? item.source}</span><span className="shrink-0 text-muted-foreground tabular-nums">{item.seen_count === 1 ? "once" : `${formatNumber(item.seen_count)} times`}, {formatDate(item.last_seen_at)}</span></div>
+                <p className="mt-2 text-sm leading-5 break-words text-destructive">{item.message}</p>
+              </div>
+            )) : <p className="text-sm text-muted-foreground">No errors recorded.</p>}
           </CardContent>
         </Card>
 
