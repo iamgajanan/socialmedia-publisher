@@ -37,7 +37,7 @@ export function SiteFooter() {
     <footer className="border-t">
       <div className="mx-auto flex max-w-6xl flex-col gap-4 px-5 py-8 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between lg:px-8">
         <p>© OmniSocial</p>
-        <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2"><Link href="/privacy" className="hover:text-foreground">Privacy</Link><Link href="/terms" className="hover:text-foreground">Terms</Link><Link href="/auth/login" className="hover:text-foreground">Log in</Link></nav>
+        <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2"><Link href="/help" className="hover:text-foreground">Help</Link><Link href="/privacy" className="hover:text-foreground">Privacy</Link><Link href="/terms" className="hover:text-foreground">Terms</Link><Link href="/auth/login" className="hover:text-foreground">Log in</Link></nav>
       </div>
     </footer>
   );

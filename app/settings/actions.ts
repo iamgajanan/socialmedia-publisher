@@ -7,6 +7,7 @@ import { revokeYoutubeAccess } from "@/lib/social/google-revoke";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { isWorkspaceOwner } from "@/lib/workspace/membership";
+import { isLeakedPassword, LEAKED_PASSWORD } from "@/lib/security/leaked-password";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
 
 type SettingsState = { error: string | null; success: string | null };
@@ -76,6 +77,7 @@ export async function updateAccountPassword(_previous: SettingsState, formData: 
   if (password !== repeatPassword) return { error: "Passwords do not match.", success: null };
   const { supabase, userId } = await requireUser();
   if (!(await consumeRateLimit(`password-update:user:${userId}`, 5, 3600))) return { error: "Too many password-change attempts. Please try again later.", success: null };
+  if (await isLeakedPassword(password)) return { error: LEAKED_PASSWORD, success: null };
   const { error } = await supabase.auth.updateUser({ password });
   return error ? { error: error.message, success: null } : { error: null, success: "Password updated successfully." };
 }
