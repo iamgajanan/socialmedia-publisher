@@ -69,12 +69,10 @@ export default function HelpPage() {
             </div>
           </section>
         ))}
-        {SUPPORT_EMAIL && (
-          <section className="mt-12">
-            <h2 className="text-xl font-medium">Still stuck?</h2>
-            <p className="mt-2 leading-7 text-muted-foreground">Write to <a href={`mailto:${SUPPORT_EMAIL}`} className={link}>{SUPPORT_EMAIL}</a>. Add the link of the post and what you expected to happen.</p>
-          </section>
-        )}
+        <section className="mt-12">
+          <h2 className="text-xl font-medium">Still stuck?</h2>
+          <p className="mt-2 leading-7 text-muted-foreground">Write to <a href={`mailto:${SUPPORT_EMAIL}`} className={link}>{SUPPORT_EMAIL}</a>. Add the link of the post and what you expected to happen.</p>
+        </section>
       </main>
       <SiteFooter />
     </>

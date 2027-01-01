@@ -1,5 +1,8 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
+import { getBillingMode } from "@/lib/billing/availability";
+import { syncOverdueSubscriptions } from "@/lib/billing/sync";
+import { reportAppError } from "@/lib/ops/alerts";
 import { runTokenRenewal } from "@/lib/social/token-renewal";
 import { finishWorkerRun, startWorkerRun } from "@/lib/ops/worker-runs";
 
@@ -20,7 +23,11 @@ export async function POST(request: Request) {
 
   const runId = await startWorkerRun("oauth_health");
   try {
-    const result = await runTokenRenewal();
+    const billing = getBillingMode() === "off" ? null : await syncOverdueSubscriptions().catch(async (error) => {
+      await reportAppError({ source: "billing", message: error instanceof Error ? error.message : "Unknown error", route: "daily-check" });
+      return null;
+    });
+    const result = { ...(await runTokenRenewal()), ...(billing ? { billing } : {}) };
     await finishWorkerRun(runId, "succeeded", result);
     return NextResponse.json({ ok: true, ...result });
   } catch (error) {

@@ -27,7 +27,14 @@ test("post limits verify membership before charging a workspace", () => {
   assert.match(sql, /before insert on public\.socialmedia_posts/);
 });
 
-test("checkout is refused on the server while paid plans are closed", () => {
+test("every billing request checks that buying is open and that the owner asks", () => {
+  const guard = read("lib/billing/request.ts");
+  assert.ok(guard.indexOf("!canBuyPlans(email)") < guard.indexOf("await run("));
+  assert.ok(guard.indexOf("owner_profile_id !== userId") < guard.indexOf("await run("));
+  for (const route of ["checkout", "verify", "cancel"]) assert.match(read(`app/api/billing/${route}/route.ts`), /return withBillingOwner\(/);
   const checkout = read("app/api/billing/checkout/route.ts");
-  assert.ok(checkout.indexOf("!PAID_PLANS_AVAILABLE") < checkout.indexOf("await requireWorkspaceAdmin()"));
+  assert.match(checkout, /from\("socialmedia_plans"\)/);
+  assert.match(checkout, /z\.object\(\{ plan: z\.enum\(PAID_PLANS\) \}\)/);
+  const webhook = read("app/api/billing/webhook/route.ts");
+  assert.ok(webhook.indexOf("isWebhookSignature(") < webhook.indexOf("syncSubscription(subscriptionId)"));
 });

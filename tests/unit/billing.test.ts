@@ -1,28 +1,37 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import test from "node:test";
 
-import { getStripePlanByPriceId, getStripePriceId } from "../../lib/stripe.ts";
+import { canBuyPlans, getBillingMode } from "../../lib/billing/availability.ts";
+import { isCheckoutSignature, isWebhookSignature } from "../../lib/billing/signature.ts";
+import { getPlanEffect } from "../../lib/billing/subscription-state.ts";
 
-test("Stripe price mapping resolves configured USD plan", () => {
-  process.env.STRIPE_PRICE_STARTER_USD = "price_starter_usd_test";
-  process.env.STRIPE_PRICE_PRO_USD = "price_pro_usd_test";
+const keys = (id: string) => ({ RAZORPAY_KEY_ID: id, RAZORPAY_KEY_SECRET: "s", RAZORPAY_WEBHOOK_SECRET: "w" });
 
-  assert.equal(getStripePriceId("starter"), "price_starter_usd_test");
-  assert.equal(getStripePriceId("pro"), "price_pro_usd_test");
-  assert.equal(getStripePlanByPriceId("price_starter_usd_test"), "starter");
-  assert.equal(getStripePlanByPriceId("price_pro_usd_test"), "pro");
-  assert.equal(getStripePlanByPriceId("price_unknown"), null);
+test("plans open only when every key is set, and test keys only for testers", () => {
+  assert.equal(getBillingMode({}), "off");
+  assert.equal(getBillingMode({ ...keys("rzp_test_1"), RAZORPAY_WEBHOOK_SECRET: "" }), "off");
+  assert.equal(canBuyPlans("a@b.c", {}), false);
+  const testing = { ...keys("rzp_test_1"), BILLING_TEST_EMAILS: "Me@Example.com, two@example.com" };
+  assert.equal(getBillingMode(testing), "test");
+  assert.equal(canBuyPlans("me@example.com", testing), true);
+  assert.equal(canBuyPlans("stranger@example.com", testing), false);
+  assert.equal(canBuyPlans(null, testing), false);
+  assert.equal(canBuyPlans("stranger@example.com", keys("rzp_live_1")), true);
 });
 
-test("Stripe price mapping ignores legacy INR variables", () => {
-  process.env.STRIPE_PRICE_PREMIUM_INR = "legacy_inr_price";
-  process.env.STRIPE_PRICE_PREMIUM_USD = "price_premium_usd_test";
-
-  assert.equal(getStripePriceId("premium"), "price_premium_usd_test");
-  assert.equal(getStripePlanByPriceId("legacy_inr_price"), null);
+test("signatures must match the exact payment, subscription and body", () => {
+  const sign = (text: string, secret: string) => createHmac("sha256", secret).update(text).digest("hex");
+  assert.equal(isCheckoutSignature("pay_1", "sub_1", sign("pay_1|sub_1", "s"), "s"), true);
+  assert.equal(isCheckoutSignature("pay_1", "sub_2", sign("pay_1|sub_1", "s"), "s"), false);
+  assert.equal(isWebhookSignature('{"a":1}', sign('{"a":1}', "w"), "w"), true);
+  assert.equal(isWebhookSignature('{"a":2}', sign('{"a":1}', "w"), "w"), false);
+  assert.equal(isWebhookSignature("{}", null, "w"), false);
 });
 
-test("Stripe price mapping fails clearly when a USD price is not configured", () => {
-  delete process.env.STRIPE_PRICE_PREMIUM_USD;
-  assert.throws(() => getStripePriceId("premium"), /STRIPE_PRICE_PREMIUM_USD/);
+test("a plan is given only after payment, kept while a charge is retried, and ends with the subscription", () => {
+  assert.equal(getPlanEffect("active").plan, "paid");
+  assert.equal(getPlanEffect("created").plan, "keep");
+  assert.deepEqual(getPlanEffect("pending"), { plan: "keep", status: "past_due" });
+  for (const status of ["halted", "cancelled", "completed", "expired"]) assert.equal(getPlanEffect(status).plan, "free", status);
 });

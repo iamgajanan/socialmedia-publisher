@@ -9,6 +9,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { isWorkspaceOwner } from "@/lib/workspace/membership";
 import { isLeakedPassword, LEAKED_PASSWORD } from "@/lib/security/leaked-password";
+import { stopCharging } from "@/lib/billing/razorpay";
 import { deleteUserFiles } from "@/lib/media/delete-user-files";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
 
@@ -91,6 +92,14 @@ export async function deleteAccount(_previous: SettingsState, formData: FormData
   if (String(formData.get("confirmation") ?? "") !== "DELETE") return { error: "Type DELETE to confirm account deletion.", success: null };
   const { supabase, userId } = await requireUser();
   const admin = createAdminClient();
+  // Nobody should be charged for an account that is gone, so this has to work first.
+  const { data: owned, error: ownedError } = await admin.from("socialmedia_workspaces").select("razorpay_subscription_id").eq("owner_profile_id", userId).not("razorpay_subscription_id", "is", null);
+  if (ownedError) return { error: "Your account could not be checked. Try again in a moment.", success: null };
+  try {
+    for (const workspace of owned ?? []) await stopCharging(String(workspace.razorpay_subscription_id));
+  } catch {
+    return { error: "Your subscription could not be cancelled, so nothing was deleted. Try again in a moment.", success: null };
+  }
   const { data: youtubeAccounts } = await admin.from("socialmedia_social_accounts").select("id,platform,external_account_id").eq("profile_id", userId).eq("platform", "youtube");
   await revokeYoutubeAccess(admin, youtubeAccounts ?? []);
   const { error } = await admin.auth.admin.deleteUser(userId);

@@ -1,98 +1,134 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Check, ExternalLink } from "lucide-react";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Check } from "lucide-react";
 
+import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { StatusDot } from "@/components/common/delivery";
 import { PageHeader } from "@/components/common/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/components/ui/toast-provider";
-import { PAID_PLANS_AVAILABLE } from "@/lib/billing/availability";
 import { cn } from "@/lib/utils";
 
-const plans = [
-  { code: "free", name: "Free", usd: "$0", users: 1, accounts: 10, posts: "10 posts a month", description: "Try OmniSocial with one publishing user.", popular: false },
-  { code: "starter", name: "Starter", usd: "$9", users: 5, accounts: 10, posts: "Unlimited posts", description: "A simple publishing workspace for individuals and small businesses.", popular: false },
-  { code: "pro", name: "Pro", usd: "$19", users: 20, accounts: 30, posts: "Unlimited posts", description: "More publishing users and destinations for growing workflows.", popular: true },
-  { code: "premium", name: "Premium", usd: "$29", users: 50, accounts: 100, posts: "Unlimited posts", description: "Built for larger publishing operations with many destinations.", popular: false },
-] as const;
+type Plan = { code: string; name: string; price: number; users: number; accounts: number; team: number; posts: number | null };
+type Payment = { razorpay_payment_id: string; razorpay_subscription_id: string; razorpay_signature: string };
+type Checkout = { open: () => void; on: (event: "payment.failed", handler: (response: { error?: { description?: string } }) => void) => void };
+declare global { interface Window { Razorpay?: new (options: Record<string, unknown>) => Checkout } }
 
-type BillingPageProps = {
-  currentPlan: (typeof plans)[number]["code"];
-  currentPlanName: string;
-  subscriptionStatus: string;
-  hasStripeCustomer: boolean;
-  stripeConfigured: boolean;
-  checkoutResult?: "success" | "cancelled";
-};
+const SCRIPT = "https://checkout.razorpay.com/v1/checkout.js";
 
-export function BillingPage({ currentPlan, currentPlanName, subscriptionStatus, hasStripeCustomer, stripeConfigured, checkoutResult }: BillingPageProps) {
-  const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
-  const [portalLoading, setPortalLoading] = useState(false);
+function loadCheckout() {
+  return new Promise<void>((resolve, reject) => {
+    if (window.Razorpay) return resolve();
+    const script = document.createElement("script");
+    script.src = SCRIPT;
+    script.onload = () => resolve();
+    script.onerror = () => { script.remove(); reject(new Error("The payment window could not be opened. Check your connection or ad blocker.")); };
+    document.body.appendChild(script);
+  });
+}
+
+async function post<T>(path: string, body?: unknown): Promise<T> {
+  const response = await fetch(`/api/billing/${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) });
+  const data = await response.json().catch(() => ({})) as T & { error?: string };
+  if (!response.ok) throw new Error(data.error ?? "That did not work. Try again in a moment.");
+  return data;
+}
+
+const count = (value: number, one: string, many: string) => `${value} ${value === 1 ? one : many}`;
+const rupees = (value: number) => `₹${value.toLocaleString("en-IN")}`;
+
+export function BillingPage({ plans, currentPlan, paymentFailed, subscribed, periodEnd, cancels, canBuy, testMode }: { plans: Plan[]; currentPlan: string; paymentFailed: boolean; subscribed: boolean; periodEnd: string | null; cancels: boolean; canBuy: boolean; testMode: boolean }) {
+  const [busy, setBusy] = useState<string | null>(null);
   const { toast } = useToast();
+  const router = useRouter();
+  const current = plans.find((plan) => plan.code === currentPlan);
+  const visible = canBuy ? plans : plans.filter((plan) => plan.code === "free" || plan.code === currentPlan);
+  const fail = (title: string, error: unknown) => toast({ title, message: error instanceof Error ? error.message : "Try again in a moment.", variant: "error" });
 
-  useEffect(() => {
-    if (checkoutResult === "success") toast({ title: "Checkout completed", message: "Stripe is confirming your subscription. Your plan will update as soon as the webhook is processed.", variant: "success" });
-    if (checkoutResult === "cancelled") toast({ title: "Checkout cancelled", message: "No subscription changes were made.", variant: "error" });
-  }, [checkoutResult, toast]);
-
-  async function startCheckout(plan: Exclude<(typeof plans)[number]["code"], "free">) {
-    setLoadingPlan(plan);
+  async function choose(plan: Plan) {
+    setBusy(plan.code);
     try {
-      const response = await fetch("/api/billing/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan }) });
-      const data = (await response.json()) as { url?: string; error?: string };
-      if (!response.ok || !data.url) throw new Error(data.error || "Unable to start checkout.");
-      window.location.assign(data.url);
+      const [checkout] = await Promise.all([post<{ key: string; subscriptionId: string; planName: string; email: string }>("checkout", { plan: plan.code }), loadCheckout()]);
+      const payment = new window.Razorpay!({
+        key: checkout.key,
+        subscription_id: checkout.subscriptionId,
+        name: "OmniSocial",
+        description: `${checkout.planName}, ${rupees(plan.price)} a month`,
+        prefill: { email: checkout.email },
+        theme: { color: "#171717" },
+        modal: { ondismiss: () => setBusy(null) },
+        handler: (result: Payment) => void finish(result, plan.name),
+      });
+      payment.on("payment.failed", (response) => fail("Payment failed", new Error(response.error?.description ?? "You were not charged. Try another way to pay.")));
+      payment.open();
     } catch (error) {
-      toast({ title: "Billing unavailable", message: error instanceof Error ? error.message : "Unable to start checkout.", variant: "error" });
-      setLoadingPlan(null);
+      fail("Payment not started", error);
+      setBusy(null);
     }
   }
 
-  async function openPortal() {
-    setPortalLoading(true);
+  async function finish(result: Payment, name: string) {
     try {
-      const response = await fetch("/api/billing/portal", { method: "POST" });
-      const data = (await response.json()) as { url?: string; error?: string };
-      if (!response.ok || !data.url) throw new Error(data.error || "Unable to open billing portal.");
-      window.location.assign(data.url);
-    } catch (error) {
-      toast({ title: "Billing portal unavailable", message: error instanceof Error ? error.message : "Unable to open billing portal.", variant: "error" });
-      setPortalLoading(false);
+      const { active } = await post<{ active: boolean }>("verify", result);
+      toast(active ? { title: `You are on ${name}`, message: "Razorpay sends the receipt to your email.", variant: "success" } : { title: "Payment received", message: "Your plan changes as soon as the bank confirms it.", variant: "success" });
+    } catch {
+      toast({ title: "Payment received", message: "Confirming it takes a little longer. Your plan changes within a few minutes.", variant: "success" });
+    } finally {
+      setBusy(null);
+      router.refresh();
     }
   }
 
-  const statusLabel = subscriptionStatus === "active" ? "Active" : subscriptionStatus === "past_due" ? "Payment issue" : subscriptionStatus === "cancelled" ? "Cancelled" : !PAID_PLANS_AVAILABLE || currentPlan === "free" ? "Your plan" : "Not active";
-
-  const visiblePlans = PAID_PLANS_AVAILABLE ? plans : plans.filter((plan) => plan.code === "free" || plan.code === currentPlan);
+  async function cancel() {
+    setBusy("cancel");
+    try {
+      await post("cancel");
+      toast({ title: "Subscription cancelled", message: "You are not charged again.", variant: "success" });
+      router.refresh();
+    } catch (error) {
+      fail("Not cancelled", error);
+    } finally {
+      setBusy(null);
+    }
+  }
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Plan" description={PAID_PLANS_AVAILABLE ? "Every plan includes scheduling, analytics and post history" : "OmniSocial is free for now. Paid plans with more posts and users are coming."}>
-        {hasStripeCustomer && <Button variant="outline" size="sm" onClick={openPortal} disabled={portalLoading}>{portalLoading && <Spinner />}Manage billing<ExternalLink /></Button>}
-      </PageHeader>
+      <PageHeader title="Plan" description={canBuy ? "Every plan includes scheduling, analytics and post history" : "OmniSocial is free for now. Paid plans with more posts and users are coming."} />
 
-      {checkoutResult === "success" && <Alert><AlertTitle>Payment received</AlertTitle><AlertDescription>Your plan updates as soon as the payment is confirmed. Refresh this page in a minute.</AlertDescription></Alert>}
-      {checkoutResult === "cancelled" && <Alert><AlertTitle>Checkout cancelled</AlertTitle><AlertDescription>Your plan has not changed.</AlertDescription></Alert>}
-      {PAID_PLANS_AVAILABLE && !stripeConfigured && <Alert><AlertTitle>Checkout is not open yet</AlertTitle><AlertDescription>You can compare plans, but not buy one.</AlertDescription></Alert>}
+      {canBuy && testMode && <Alert><AlertTitle>Test payments</AlertTitle><AlertDescription>Only you see these plans. Use a Razorpay test card, no real money moves.</AlertDescription></Alert>}
+      {paymentFailed && <Alert variant="destructive"><AlertTitle>The last payment did not go through</AlertTitle><AlertDescription>Razorpay tries again over the next days. Your plan stays active until then. You can also choose your plan again with another way to pay.</AlertDescription></Alert>}
 
-      <div className={cn("grid gap-px overflow-hidden rounded-xl border bg-border shadow-xs *:bg-card", visiblePlans.length > 1 ? "sm:grid-cols-2 xl:grid-cols-4" : "max-w-md")}>
-        {visiblePlans.map((plan) => {
-          const selected = currentPlan === plan.code;
-          const loading = loadingPlan === plan.code;
+      {subscribed && current && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-5 py-4 shadow-xs">
+          <p className="text-sm">{cancels ? `${current.name} ends${periodEnd ? ` ${periodEnd}` : " after the paid month"}. Then the workspace moves to Free.` : `${current.name}, ${rupees(current.price)} a month${periodEnd ? `. Next payment ${periodEnd}` : ""}.`}</p>
+          {!cancels && <ConfirmDialog trigger={<Button variant="outline" size="sm" disabled={busy !== null}>{busy === "cancel" && <Spinner />}Cancel subscription</Button>} title={`Cancel ${current.name}?`} description={`You keep it until ${periodEnd ?? "the end of the paid month"}. After that the Free limits apply. Your posts and channels stay.`} confirmLabel="Cancel subscription" destructive onConfirm={() => void cancel()} />}
+        </div>
+      )}
+
+      <div className={cn("grid gap-px overflow-hidden rounded-xl border bg-border shadow-xs *:bg-card", visible.length > 2 ? "sm:grid-cols-2 xl:grid-cols-4" : visible.length > 1 ? "max-w-3xl sm:grid-cols-2" : "max-w-md")}>
+        {visible.map((plan) => {
+          const selected = plan.code === currentPlan;
+          const paid = plan.price > 0;
+          const settled = selected && (!canBuy || !paid || (subscribed && !cancels && !paymentFailed));
+          const button = <Button className="mt-auto" variant={plan.code === "pro" && !selected ? "default" : "outline"} disabled={busy !== null || settled || !paid} onClick={subscribed ? undefined : () => void choose(plan)}>{busy === plan.code && <Spinner />}{settled ? "Your plan" : !paid ? "Free" : selected ? `Pay for ${plan.name}` : `Choose ${plan.name}`}</Button>;
           return (
             <section key={plan.code} className="flex flex-col p-5">
-              <div className="flex items-center justify-between gap-3"><h2 className="text-base font-medium">{selected ? currentPlanName : plan.name}</h2>{selected && <span className="flex items-center gap-2 text-sm text-muted-foreground"><StatusDot status={subscriptionStatus === "past_due" ? "failed" : "published"} />{statusLabel}</span>}</div>
-              <p className="mt-4"><span className="text-[1.75rem] leading-none font-medium tabular-nums">{plan.code === "free" ? "₹0" : plan.usd}</span>{plan.code !== "free" && <span className="text-sm text-muted-foreground"> a month</span>}</p>
-              <ul className="mt-5 mb-6 space-y-2 text-sm">{[plan.posts, `${plan.users} publishing ${plan.users === 1 ? "user" : "users"}`, `${plan.accounts} connected accounts`].map((item) => <li key={item} className="flex items-start gap-2.5"><Check className="mt-0.5 size-4 shrink-0 text-muted-foreground" strokeWidth={1.6} />{item}</li>)}</ul>
-              {PAID_PLANS_AVAILABLE && <Button className="mt-auto" variant={plan.popular && !selected ? "default" : "outline"} disabled={loading || selected || plan.code === "free" || !stripeConfigured} onClick={() => plan.code !== "free" && startCheckout(plan.code)}>{loading && <Spinner />}{selected ? "Your plan" : plan.code === "free" ? "Included" : `Choose ${plan.name}`}</Button>}
+              <div className="flex items-center justify-between gap-3"><h2 className="text-base font-medium">{plan.name}</h2>{selected && <span className="flex items-center gap-2 text-sm text-muted-foreground"><StatusDot status={paymentFailed ? "failed" : "published"} />{paymentFailed ? "Payment failed" : "Your plan"}</span>}</div>
+              <p className="mt-4"><span className="text-[1.75rem] leading-none font-medium tabular-nums">{rupees(plan.price)}</span>{paid && <span className="text-sm text-muted-foreground"> a month</span>}</p>
+              <ul className="mt-5 mb-6 space-y-2 text-sm">{[plan.posts === null ? "Unlimited posts" : `${plan.posts} posts a month`, count(plan.users, "publishing user", "publishing users"), count(plan.accounts, "connected account", "connected accounts"), count(plan.team, "person", "people in the team")].map((item) => <li key={item} className="flex items-start gap-2.5"><Check className="mt-0.5 size-4 shrink-0 text-muted-foreground" strokeWidth={1.6} />{item}</li>)}</ul>
+              {canBuy && (subscribed && paid && !settled
+                ? <ConfirmDialog trigger={button} title={`Move to ${plan.name}?`} description={`You pay ${rupees(plan.price)} now and a new month starts today. Your current subscription stops, and the days left on it are not paid back.`} confirmLabel={`Continue to payment`} onConfirm={() => void choose(plan)} />
+                : button)}
             </section>
           );
         })}
       </div>
-      {PAID_PLANS_AVAILABLE && <p className="text-sm text-muted-foreground">Prices are in US dollars. Payment is handled by Stripe, and OmniSocial never sees your card.</p>}
+      {canBuy && <p className="text-sm text-muted-foreground">Prices are in Indian rupees and renew every month until you cancel. Razorpay handles the payment, and OmniSocial never sees your card.</p>}
     </div>
   );
 }
