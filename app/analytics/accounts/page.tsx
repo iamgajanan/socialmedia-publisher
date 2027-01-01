@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { interactionsOf, viewsOf } from "@/lib/analytics/daily";
 import { formatMetric } from "@/lib/analytics/format";
 import { formatDateTime } from "@/lib/scheduling/format-date-time";
+import { isPlatformAvailable } from "@/lib/social/availability";
 import { platformName } from "@/lib/social/platforms";
 import { getActor } from "@/lib/workspace/actor";
 
@@ -27,7 +28,7 @@ export default async function AnalyticsAccountsPage() {
     .order("created_at", { ascending: true });
 
   const uniqueAccounts = [...new Map(
-    (connectedAccounts ?? []).map((account) => [
+    (connectedAccounts ?? []).filter((account) => isPlatformAvailable(account.platform)).map((account) => [
       `${account.platform}:${account.external_account_id}`,
       account,
     ]),

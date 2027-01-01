@@ -27,3 +27,7 @@ test("invites are stored as a hash and used through one locked function", () => 
   assert.ok(sql.includes("revoke all on function public.socialmedia_accept_team_invite(text, uuid) from public, anon, authenticated;"));
   assert.ok(sql.includes("revoke all on public.socialmedia_team_invites from public, anon, authenticated;"));
 });
+
+test("the usage page does not call the private database function, which the app cannot reach", () => {
+  assert.doesNotMatch(read("app/usage/page.tsx"), /\.rpc\(/);
+});
