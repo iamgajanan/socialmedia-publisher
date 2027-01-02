@@ -100,7 +100,7 @@ export function BillingPage({ plans, currentPlan, paymentFailed, subscribed, per
     <div className="space-y-6">
       <PageHeader title="Plan" description={canBuy ? "Every plan includes scheduling, analytics and post history" : "OmniSocial is free for now. Paid plans with more posts and users are coming."} />
 
-      {canBuy && testMode && <Alert><AlertTitle>Test payments</AlertTitle><AlertDescription>Only you see these plans. No real money moves. Pay with the Razorpay test card <span className="font-medium whitespace-nowrap text-foreground tabular-nums">4718 6091 0820 4366</span>, any future date and any CVV, then tap Success.</AlertDescription></Alert>}
+      {canBuy && testMode && <Alert><AlertTitle>Test payments</AlertTitle><AlertDescription><p>Only you see these plans. No real money moves. Pay with the Razorpay test card <span className="font-medium whitespace-nowrap text-foreground tabular-nums">4718 6091 0820 4366</span>, any future date and any CVV, then tap Success.</p></AlertDescription></Alert>}
       {paymentFailed && <Alert variant="destructive"><AlertTitle>The last payment did not go through</AlertTitle><AlertDescription>Razorpay tries again over the next days. Your plan stays active until then. You can also choose your plan again with another way to pay.</AlertDescription></Alert>}
 
       {subscribed && current && (
