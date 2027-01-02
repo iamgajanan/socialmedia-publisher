@@ -44,24 +44,32 @@ export async function refreshAccount(accountId: string) {
 
   const publisher = getPublisher(account.platform);
   const publisherAccount = account as PublisherAccount;
-  const currentAccessToken = decryptToken(secrets.access_token_ciphertext);
+  let currentAccessToken: string | null = null;
+  let currentRefreshToken: string | null = null;
+  try {
+    currentAccessToken = decryptToken(secrets.access_token_ciphertext);
+    if (secrets.refresh_token_ciphertext) currentRefreshToken = decryptToken(secrets.refresh_token_ciphertext);
+  } catch { currentAccessToken = null; }
+  if (!currentAccessToken) {
+    await admin.from("socialmedia_social_accounts").update({ status: "error" }).eq("id", accountId).eq("profile_id", userId);
+    redirect(`/connect-accounts?error=refresh&platform=${account.platform}`);
+  }
   let refreshed: { accessToken: string; expiresIn?: number } | null = null;
 
   let refreshFailed = false;
   try {
     if (publisher.refreshAccessToken) {
       refreshed = await publisher.refreshAccessToken(publisherAccount, currentAccessToken);
-    } else if (publisher.refreshToken && secrets.refresh_token_ciphertext) {
-      refreshed = await publisher.refreshToken(publisherAccount, decryptToken(secrets.refresh_token_ciphertext));
+    } else if (publisher.refreshToken && currentRefreshToken) {
+      refreshed = await publisher.refreshToken(publisherAccount, currentRefreshToken);
     }
   } catch { refreshFailed = true; }
   if (refreshFailed) redirect(`/connect-accounts?error=refresh&platform=${account.platform}`);
 
-  if (!refreshed && secrets.refresh_token_ciphertext) {
+  if (!refreshed && currentRefreshToken) {
     const config = getProviderConfig(account.platform as Parameters<typeof getProviderConfig>[0]);
     if (!config) redirect(`/connect-accounts?error=setup&platform=${account.platform}`);
-    const refreshToken = decryptToken(secrets.refresh_token_ciphertext);
-    const body = new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken });
+    const body = new URLSearchParams({ grant_type: "refresh_token", refresh_token: currentRefreshToken });
     if (config.tokenClientKey) { body.set(config.tokenClientKey, config.clientId); body.set("client_secret", config.clientSecret); }
     else { body.set("client_id", config.clientId); if (!config.clientSecretInBasicAuth) body.set("client_secret", config.clientSecret); }
     const headers: HeadersInit = { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" };

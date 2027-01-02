@@ -1,4 +1,6 @@
 import "server-only";
+import { PublisherError } from "@/lib/publishing/providers/types";
+import { markNeedsLogin } from "@/lib/social/needs-login";
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getUsableAccessToken } from "@/lib/publishing/refresh";
@@ -267,7 +269,12 @@ export async function syncAnalyticsForProfile(profileId: string, runId?: string)
       const { error: accountWriteError } = await admin.from("socialmedia_account_analytics").upsert({ profile_id: profileId, social_account_id: account.id, platform: account.platform, period_start: periodStart, period_end: periodEnd, follower_count: accountMetrics.follower_count == null ? null : Math.round(accountMetrics.follower_count), impressions: Math.round(n(accountMetrics.impressions)), reach: Math.round(n(accountMetrics.reach)), likes: Math.round(n(accountMetrics.likes)), comments: Math.round(n(accountMetrics.comments)), shares: Math.round(n(accountMetrics.shares)), saves: Math.round(n(accountMetrics.saves)), clicks: Math.round(n(accountMetrics.clicks)), video_views: Math.round(n(accountMetrics.video_views)), engagement_rate: accountMetrics.engagement_rate ?? null, raw_metrics: accountMetrics.raw_metrics ?? {}, source: "provider", captured_at: now.toISOString() }, { onConflict: "social_account_id,period_start,period_end,source" });
       if (accountWriteError) throw new Error(`Unable to write account analytics: ${accountWriteError.message}`);
       result.ok = true;
-    } catch (accountError) { result.error = accountError instanceof Error ? accountError.message : "Analytics sync failed."; }
+    } catch (accountError) {
+      result.error = accountError instanceof Error ? accountError.message : "Analytics sync failed.";
+      if (accountError instanceof PublisherError && accountError.code === "token_refresh_failed") {
+        await markNeedsLogin(account).catch((markError) => console.error("analytics_mark_login_failed", { accountId: account.id, message: markError instanceof Error ? markError.message : "unknown" }));
+      }
+    }
     results.push(result);
   }
   if (runId) {

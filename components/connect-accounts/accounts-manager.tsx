@@ -25,7 +25,7 @@ function describe(account: AccountRow) {
   const usable = account.status === "connected" && login !== "expired";
   const expiring = usable && login === "expiring";
   if (!available) return { available, usable, expiring, dot: "skipped", label: "Paused" };
-  if (!usable) return { available, usable, expiring, dot: "failed", label: login === "expired" ? "Login ran out" : "Needs attention" };
+  if (!usable) return { available, usable, expiring, dot: "failed", label: login === "expired" ? "Login ran out" : "Log in again" };
   if (expiring) return { available, usable, expiring, dot: "scheduled", label: "Login ends soon" };
   return { available, usable, expiring, dot: "published", label: "Ready" };
 }
