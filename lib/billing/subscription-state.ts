@@ -7,6 +7,7 @@ export type RazorpaySubscription = {
   plan_id: string;
   status: string;
   current_end?: number | null;
+  created_at?: number;
   ended_at?: number | null;
   has_scheduled_changes?: boolean;
   notes?: Record<string, string> | [];
@@ -27,6 +28,16 @@ export function getPlanEffect(status: string): PlanEffect {
 }
 
 export const isLive = (status: string) => status === "active" || status === "authenticated" || status === "pending";
+
+/** The paid subscriptions of a workspace among the latest ones of the Razorpay account, newest first. */
+export function findPaidSubscriptions(subscriptions: RazorpaySubscription[], workspaceId: string) {
+  return subscriptions
+    .filter((item) => {
+      const notes = notesOf(item);
+      return notes.app === "omnisocial" && notes.workspace_id === workspaceId && isPaidPlan(notes.plan) && getPlanEffect(item.status).plan === "paid";
+    })
+    .sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0));
+}
 
 export function notesOf(subscription: Pick<RazorpaySubscription, "notes">): Record<string, string> {
   return subscription.notes && !Array.isArray(subscription.notes) ? subscription.notes : {};

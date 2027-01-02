@@ -1,8 +1,8 @@
 import "server-only";
 
 import { createAdminClient } from "@/lib/supabase/admin";
-import { fetchSubscription, stopCharging } from "./razorpay";
-import { getPlanEffect, isPaidPlan, notesOf } from "./subscription-state";
+import { fetchSubscription, listRecentSubscriptions, stopCharging } from "./razorpay";
+import { findPaidSubscriptions, getPlanEffect, isPaidPlan, notesOf } from "./subscription-state";
 
 /**
  * Makes the workspace match what Razorpay says right now. Messages can arrive twice or out of
@@ -58,6 +58,28 @@ export async function syncSubscription(subscriptionId: string, expectedWorkspace
     return syncSubscription(subscriptionId, expectedWorkspaceId, triesLeft - 1);
   }
   return { applied: true, status: subscription.status };
+}
+
+/** Finds a payment of this workspace that the app was never told about. */
+export async function findMissedPayment(workspaceId: string) {
+  const [newest, ...older] = findPaidSubscriptions(await listRecentSubscriptions(), workspaceId);
+  if (!newest) return { applied: false };
+  const result = await syncSubscription(newest.id, workspaceId);
+  // Someone who saw no change may have paid twice. Only the newest may keep charging.
+  if (result.applied) for (const extra of older) await stopCharging(extra.id);
+  return result;
+}
+
+/**
+ * Right after paying, Razorpay can need a few seconds before the subscription is active.
+ */
+export async function syncAfterPayment(subscriptionId: string, workspaceId: string) {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    if (attempt) await new Promise((resolve) => setTimeout(resolve, 2000));
+    const result = await syncSubscription(subscriptionId, workspaceId);
+    if (result.applied) return result;
+  }
+  return { applied: false };
 }
 
 /** Daily safety net for messages from Razorpay that never arrived. */

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check } from "lucide-react";
 
@@ -48,6 +48,18 @@ export function BillingPage({ plans, currentPlan, paymentFailed, subscribed, per
   const current = plans.find((plan) => plan.code === currentPlan);
   const fail = (title: string, error: unknown) => toast({ title, message: error instanceof Error ? error.message : "Try again in a moment.", variant: "error" });
 
+  // A payment the app was not told about is found when the page opens.
+  const looked = useRef(false);
+  useEffect(() => {
+    if (!canBuy || subscribed || looked.current) return;
+    looked.current = true;
+    post<{ active: boolean }>("refresh").then(({ active }) => {
+      if (!active) return;
+      toast({ title: "Payment found", message: "Your plan is up to date now.", variant: "success" });
+      router.refresh();
+    }).catch(() => {});
+  }, [canBuy, subscribed, router, toast]);
+
   async function choose(plan: Plan) {
     setBusy(plan.code);
     try {
@@ -73,9 +85,9 @@ export function BillingPage({ plans, currentPlan, paymentFailed, subscribed, per
   async function finish(result: Payment, name: string) {
     try {
       const { active } = await post<{ active: boolean }>("verify", result);
-      toast(active ? { title: `You are on ${name}`, message: "Razorpay sends the receipt to your email.", variant: "success" } : { title: "Payment received", message: "Your plan changes as soon as the bank confirms it.", variant: "success" });
-    } catch {
-      toast({ title: "Payment received", message: "Confirming it takes a little longer. Your plan changes within a few minutes.", variant: "success" });
+      toast(active ? { title: `You are on ${name}`, message: "Razorpay sends the receipt to your email.", variant: "success" } : { title: "Payment received", message: "The bank is still confirming it. Open this page again in a few minutes.", variant: "success" });
+    } catch (error) {
+      fail("Plan not updated yet", new Error(`${error instanceof Error ? error.message : "The payment could not be confirmed."} You do not have to pay again. Open this page again in a few minutes.`));
     } finally {
       setBusy(null);
       router.refresh();

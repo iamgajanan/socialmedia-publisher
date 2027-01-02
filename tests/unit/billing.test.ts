@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { canBuyPlans, getBillingMode } from "../../lib/billing/availability.ts";
 import { isCheckoutSignature, isWebhookSignature } from "../../lib/billing/signature.ts";
-import { getPlanEffect } from "../../lib/billing/subscription-state.ts";
+import { findPaidSubscriptions, getPlanEffect } from "../../lib/billing/subscription-state.ts";
 
 const keys = (id: string) => ({ RAZORPAY_KEY_ID: id, RAZORPAY_KEY_SECRET: "s", RAZORPAY_WEBHOOK_SECRET: "w" });
 
@@ -34,4 +34,11 @@ test("a plan is given only after payment, kept while a charge is retried, and en
   assert.equal(getPlanEffect("created").plan, "keep");
   assert.deepEqual(getPlanEffect("pending"), { plan: "keep", status: "past_due" });
   for (const status of ["halted", "cancelled", "completed", "expired"]) assert.equal(getPlanEffect(status).plan, "free", status);
+});
+
+test("a missed payment is found only for the workspace that made it", () => {
+  const sub = (id: string, status: string, workspace_id: string, created_at: number, app = "omnisocial") => ({ id, plan_id: "p", status, created_at, notes: { app, workspace_id, plan: "pro" } });
+  const list = [sub("sub_old", "active", "w1", 1), sub("sub_new", "active", "w1", 5), sub("sub_open", "created", "w1", 9), sub("sub_other", "active", "w2", 8), sub("sub_app", "active", "w1", 7, "else"), { id: "sub_x", plan_id: "p", status: "active", notes: [] as [] }];
+  assert.deepEqual(findPaidSubscriptions(list, "w1").map((item) => item.id), ["sub_new", "sub_old"]);
+  assert.deepEqual(findPaidSubscriptions(list, "w3"), []);
 });

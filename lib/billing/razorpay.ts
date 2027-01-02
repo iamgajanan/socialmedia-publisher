@@ -43,6 +43,9 @@ export const createSubscription = (planId: string, notes: { workspace_id: string
 
 export const fetchSubscription = (id: string) => call<RazorpaySubscription>(`/subscriptions/${encodeURIComponent(id)}`);
 
+/** The latest subscriptions of the account, to find a payment whose message never arrived. */
+export const listRecentSubscriptions = async () => (await call<{ items?: RazorpaySubscription[] }>("/subscriptions?count=100")).items ?? [];
+
 export const cancelSubscription = (id: string, atPeriodEnd: boolean) =>
   call<RazorpaySubscription>(`/subscriptions/${encodeURIComponent(id)}/cancel`, { method: "POST", body: { cancel_at_cycle_end: atPeriodEnd ? 1 : 0 } });
 

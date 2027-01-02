@@ -31,7 +31,7 @@ test("every billing request checks that buying is open and that the owner asks",
   const guard = read("lib/billing/request.ts");
   assert.ok(guard.indexOf("!canBuyPlans(email)") < guard.indexOf("await run("));
   assert.ok(guard.indexOf("owner_profile_id !== userId") < guard.indexOf("await run("));
-  for (const route of ["checkout", "verify", "cancel"]) assert.match(read(`app/api/billing/${route}/route.ts`), /return withBillingOwner\(/);
+  for (const route of ["checkout", "verify", "cancel", "refresh"]) assert.match(read(`app/api/billing/${route}/route.ts`), /return withBillingOwner\(/);
   const checkout = read("app/api/billing/checkout/route.ts");
   assert.match(checkout, /from\("socialmedia_plans"\)/);
   assert.match(checkout, /z\.object\(\{ plan: z\.enum\(PAID_PLANS\) \}\)/);

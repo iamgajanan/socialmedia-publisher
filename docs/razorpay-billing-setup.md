@@ -11,7 +11,8 @@ With test keys only the addresses in `BILLING_TEST_EMAILS` (or the support addre
 ## How it works
 
 - `/api/billing/checkout` creates a subscription for the owner. The price is read from the database.
-- `/api/billing/verify` and `/api/billing/webhook` check the signature, then read the subscription from Razorpay and save what it says (`lib/billing/sync.ts`).
+- `/api/billing/verify` and `/api/billing/webhook` read the subscription from Razorpay and save what it says (`lib/billing/sync.ts`). The webhook needs a valid signature.
+- Opening the Plan page without a subscription looks for a payment the app was not told about.
 - A failed charge keeps the plan while Razorpay retries. When Razorpay gives up, the workspace moves to Free.
 - Changing plan starts a new subscription and ends the old one. Cancelling keeps the plan until the paid month is over.
 - The daily token job re-checks subscriptions whose month has passed, in case a webhook was lost.
