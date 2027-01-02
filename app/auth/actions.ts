@@ -2,13 +2,16 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
+import { canSendLoginEmails, sendPasswordReset, signUpByEmail } from "@/lib/auth/send-login-email";
+import { reportAppError } from "@/lib/ops/alerts";
 import { createClient } from "@/lib/supabase/server";
 import { consumeRateLimit, requestFingerprint } from "@/lib/security/rate-limit";
 import { pendingInvitePath } from "@/lib/workspace/invite-cookie";
 import { isLeakedPassword, LEAKED_PASSWORD } from "@/lib/security/leaked-password";
 import { z } from "zod";
 
-type AuthState = { error: string | null };
+type AuthState = { error: string | null; sent?: boolean };
 
 async function getOrigin() {
   const configured = process.env.SITE_URL?.trim();
@@ -46,8 +49,20 @@ export async function signUp(_previousState: AuthState, formData: FormData): Pro
   if (password.length < 8) return { error: "Password must be at least 8 characters." };
   if (await isLeakedPassword(password)) return { error: LEAKED_PASSWORD };
 
-  const supabase = await createClient();
   const origin = await getOrigin();
+  if (canSendLoginEmails()) {
+    if (!(await consumeRateLimit(`signup:email:${email}`, 3, 600))) return { error: "Too many sign-up attempts. Please try again later." };
+    try {
+      const problem = await signUpByEmail({ email, password, displayName, origin });
+      if (problem) return { error: problem };
+    } catch (error) {
+      await reportAppError({ source: "auth", message: error instanceof Error ? error.message : "Unknown error", route: "sign-up" });
+      return { error: "The confirmation email could not be sent. Try again in a few minutes." };
+    }
+    redirect("/auth/sign-up-success");
+  }
+
+  const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
@@ -72,10 +87,15 @@ export async function requestPasswordReset(_previousState: AuthState, formData: 
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   if (!z.string().email().safeParse(email).success) return { error: "Enter a valid email address." };
   if (!(await consumeRateLimit(`reset:ip:${await requestFingerprint()}`, 5, 600)) || !(await consumeRateLimit(`reset:email:${email}`, 5, 600))) return { error: "Too many password-reset requests. Please try again later." };
-  const supabase = await createClient();
   const origin = await getOrigin();
+  if (canSendLoginEmails()) {
+    // Sent after the answer, so the time it takes does not tell whether the address has an account.
+    after(() => sendPasswordReset(email, origin).catch((error) => reportAppError({ source: "auth", message: error instanceof Error ? error.message : "Unknown error", route: "forgot-password" })));
+    return { error: null, sent: true };
+  }
+  const supabase = await createClient();
   const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${origin}/auth/confirm?next=/auth/update-password` });
-  return error ? { error: error.message } : { error: null };
+  return error ? { error: error.message } : { error: null, sent: true };
 }
 
 export async function updatePassword(_previousState: AuthState, formData: FormData): Promise<AuthState> {
