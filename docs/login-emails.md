@@ -1,11 +1,7 @@
 # Login emails
 
-Supabase → Authentication → Email Templates. These links work in every browser and mail app. Supabase's standard links also work, but only in the browser that asked for the email.
+The app sends the signup and password reset emails itself through Resend (`lib/auth/send-login-email.ts`), so `RESEND_API_KEY` and `RESEND_FROM_EMAIL` have to be set. The texts are in `lib/auth/login-email.ts`. Nothing has to be set in Supabase for these two.
 
-| Template | Link |
-|---|---|
-| Confirm sign up | `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email&next=/dashboard` |
-| Reset password | `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/auth/update-password` |
-| Change email address | `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email_change&next=/settings` |
+Without the Resend settings, Supabase sends its standard emails. Their links work too, but only in the browser that asked for the email, and Supabase only delivers them to members of the project team.
 
-Replace `{{ .ConfirmationURL }}` in the template with the link. The Site URL must be the app's address without a slash at the end.
+Changing the email address in Settings still uses Supabase's sender. To reach every address there, set up custom SMTP in Supabase → Authentication → Emails.
