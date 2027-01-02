@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-export const LEAKED_PASSWORD = "This password was found in a data leak from another site. Choose a different one.";
+export const LEAKED_PASSWORD = "This password is known from data leaks, so others can guess it. Try three or four random words, or let your phone suggest one.";
 
 /**
  * Checks Have I Been Pwned. Only the first five characters of the password's SHA-1 hash are

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getBillingMode } from "@/lib/billing/availability";
 import { syncOverdueSubscriptions } from "@/lib/billing/sync";
 import { reportAppError } from "@/lib/ops/alerts";
+import { markUnreadableLogins } from "@/lib/social/needs-login";
 import { runTokenRenewal } from "@/lib/social/token-renewal";
 import { finishWorkerRun, startWorkerRun } from "@/lib/ops/worker-runs";
 
@@ -27,7 +28,8 @@ export async function POST(request: Request) {
       await reportAppError({ source: "billing", message: error instanceof Error ? error.message : "Unknown error", route: "daily-check" });
       return null;
     });
-    const result = { ...(await runTokenRenewal()), ...(billing ? { billing } : {}) };
+    const unreadable = await markUnreadableLogins();
+    const result = { unreadable, ...(await runTokenRenewal()), ...(billing ? { billing } : {}) };
     await finishWorkerRun(runId, "succeeded", result);
     return NextResponse.json({ ok: true, ...result });
   } catch (error) {
