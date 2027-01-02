@@ -46,7 +46,6 @@ export function BillingPage({ plans, currentPlan, paymentFailed, subscribed, per
   const { toast } = useToast();
   const router = useRouter();
   const current = plans.find((plan) => plan.code === currentPlan);
-  const visible = canBuy ? plans : plans.filter((plan) => plan.code === "free" || plan.code === currentPlan);
   const fail = (title: string, error: unknown) => toast({ title, message: error instanceof Error ? error.message : "Try again in a moment.", variant: "error" });
 
   async function choose(plan: Plan) {
@@ -98,9 +97,9 @@ export function BillingPage({ plans, currentPlan, paymentFailed, subscribed, per
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Plan" description={canBuy ? "Every plan includes scheduling, analytics and post history" : "OmniSocial is free for now. Paid plans with more posts and users are coming."} />
+      <PageHeader title="Plan" description={canBuy ? "Every plan includes scheduling, analytics and post history" : "Paid plans open soon. Here is what each one includes."} />
 
-      {canBuy && testMode && <Alert><AlertTitle>Test payments</AlertTitle><AlertDescription><p>Only you see these plans. No real money moves. Pay with the Razorpay test card <span className="font-medium whitespace-nowrap text-foreground tabular-nums">4718 6091 0820 4366</span>, any future date and any CVV, then tap Success.</p></AlertDescription></Alert>}
+      {canBuy && testMode && <Alert><AlertTitle>Test payments</AlertTitle><AlertDescription><p>Only you can buy for now, and no real money moves. Pay with the Razorpay test card <span className="font-medium whitespace-nowrap text-foreground tabular-nums">4718 6091 0820 4366</span>, any future date and any CVV. If it asks for an OTP, type any 6 digits, such as 123456. No message is sent.</p></AlertDescription></Alert>}
       {paymentFailed && <Alert variant="destructive"><AlertTitle>The last payment did not go through</AlertTitle><AlertDescription>Razorpay tries again over the next days. Your plan stays active until then. You can also choose your plan again with another way to pay.</AlertDescription></Alert>}
 
       {subscribed && current && (
@@ -110,8 +109,8 @@ export function BillingPage({ plans, currentPlan, paymentFailed, subscribed, per
         </div>
       )}
 
-      <div className={cn("grid gap-px overflow-hidden rounded-xl border bg-border shadow-xs *:bg-card", visible.length > 2 ? "sm:grid-cols-2 xl:grid-cols-4" : visible.length > 1 ? "max-w-3xl sm:grid-cols-2" : "max-w-md")}>
-        {visible.map((plan) => {
+      <div className={cn("grid gap-px overflow-hidden rounded-xl border bg-border shadow-xs *:bg-card", plans.length > 2 ? "sm:grid-cols-2 xl:grid-cols-4" : plans.length > 1 ? "max-w-3xl sm:grid-cols-2" : "max-w-md")}>
+        {plans.map((plan) => {
           const selected = plan.code === currentPlan;
           const paid = plan.price > 0;
           const settled = selected && (!canBuy || !paid || (subscribed && !cancels && !paymentFailed));
@@ -121,7 +120,7 @@ export function BillingPage({ plans, currentPlan, paymentFailed, subscribed, per
               <div className="flex items-center justify-between gap-3"><h2 className="text-base font-medium">{plan.name}</h2>{selected && <span className="flex items-center gap-2 text-sm text-muted-foreground"><StatusDot status={paymentFailed ? "failed" : "published"} />{paymentFailed ? "Payment failed" : "Your plan"}</span>}</div>
               <p className="mt-4"><span className="text-[1.75rem] leading-none font-medium tabular-nums">{rupees(plan.price)}</span>{paid && <span className="text-sm text-muted-foreground"> a month</span>}</p>
               <ul className="mt-5 mb-6 space-y-2 text-sm">{[plan.posts === null ? "Unlimited posts" : `${plan.posts} posts a month`, count(plan.users, "publishing user", "publishing users"), count(plan.accounts, "connected account", "connected accounts"), count(plan.team, "person", "people in the team")].map((item) => <li key={item} className="flex items-start gap-2.5"><Check className="mt-0.5 size-4 shrink-0 text-muted-foreground" strokeWidth={1.6} />{item}</li>)}</ul>
-              {canBuy && (subscribed && paid && !settled
+              {!canBuy ? <Button className="mt-auto" variant="outline" disabled>{selected ? "Your plan" : paid ? "Coming soon" : "Free"}</Button> : (subscribed && paid && !settled
                 ? <ConfirmDialog trigger={button} title={`Move to ${plan.name}?`} description={`You pay ${rupees(plan.price)} now and a new month starts today. Your current subscription stops, and the days left on it are not paid back.`} confirmLabel={`Continue to payment`} onConfirm={() => void choose(plan)} />
                 : button)}
             </section>
