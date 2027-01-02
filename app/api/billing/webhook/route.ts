@@ -11,7 +11,13 @@ export async function POST(request: Request) {
   const secret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim();
   if (!secret) return NextResponse.json({ error: "Not configured." }, { status: 503 });
   const body = await request.text();
-  if (!isWebhookSignature(body, request.headers.get("x-razorpay-signature"), secret)) return NextResponse.json({ error: "Invalid signature." }, { status: 400 });
+  if (!isWebhookSignature(body, request.headers.get("x-razorpay-signature"), secret)) {
+    // Strangers can send anything here, so only messages that look like Razorpay's are reported.
+    if (request.headers.get("x-razorpay-signature") && request.headers.get("x-razorpay-event-id")) {
+      await reportAppError({ source: "billing", message: "A Razorpay message was refused. RAZORPAY_WEBHOOK_SECRET in Vercel is not the same as the webhook's secret in Razorpay.", route: "webhook" });
+    }
+    return NextResponse.json({ error: "Invalid signature." }, { status: 400 });
+  }
 
   try {
     const event = JSON.parse(body) as { event?: string; payload?: { subscription?: { entity?: { id?: string } } } };

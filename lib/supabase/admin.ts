@@ -12,6 +12,8 @@ export function createAdminClient() {
   }
 
   return createClient(url, secret, {
+    // Plans, logins and posts change all the time. An answer kept from an earlier request is wrong.
+    global: { fetch: (input, init) => fetch(input, { ...init, cache: "no-store" }) },
     auth: {
       autoRefreshToken: false,
       persistSession: false,
